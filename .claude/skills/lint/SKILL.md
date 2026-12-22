@@ -1,21 +1,27 @@
 ---
 name: lint
-description: lint を実行して問題を修正する
+description: backend と client の lint を実行して問題を修正する
 disable-model-invocation: true
 ---
 
-lint を実行します。
+backend と client の lint を実行します。
 
 ## 手順
 
-1. lint を実行:
+1. backend の lint を実行:
    ```bash
-   pnpm lint
+   cd backend && pnpm lint
    ```
 
-2. エラーがあれば自動修正を試みる:
+2. client の lint を実行:
    ```bash
-   pnpm lint --fix
+   cd client && pnpm lint
    ```
 
-3. 自動修正できないエラーがあれば、該当ファイルを読み込んで手動修正を提案。
+3. エラーがあれば自動修正を試みる:
+   ```bash
+   cd backend && pnpm lint --fix
+   cd client && pnpm lint --fix
+   ```
+
+4. 自動修正できないエラーがあれば、該当ファイルを読み込んで手動修正を提案。

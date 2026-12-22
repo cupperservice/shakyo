@@ -11,13 +11,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 コードを修正したときは、次をすべて行う。
 
 1. **テストを追加・修正する**
-   - unit test: `src/__tests__/` に、変更した処理のテストを追加・修正する（Vitest）。
+   - unit test: `backend/src/__tests__/` に、変更した処理のテストを追加・修正する（Vitest）。
 2. **テストを実行して、すべて通ることを確認する**
-   - unit test: `pnpm test`
-   - lint とビルド: `pnpm lint`、`pnpm build`
+   - unit test: `cd backend && pnpm test`
+   - lint とビルド: `backend/` と `client/` でそれぞれ `pnpm lint`、`pnpm build`
    - 失敗したら原因を直して、再実行する。実行できなかったテストがある場合は、その理由を報告する。
 3. **仕様の変更をドキュメントに反映する**
-   - 機能の変更は `docs/spec.md`（まだない。仕様を書き始めるときに作る）
+   - 機能の変更は [docs/spec.md](docs/spec.md)
+   - API の変更は [backend/openapi.yaml](backend/openapi.yaml)
+   - DynamoDB のアイテム・S3 のキーの変更は [docs/dynamodb.md](docs/dynamodb.md)
    - 構成やコマンドの変更は、この CLAUDE.md と [README.md](README.md)
 
 ## Gitルール
@@ -26,12 +28,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - コミットメッセージ: `<type>: <概要>` 形式（例: `feat: ユーザー一覧APIを追加`）
 - PR はレビュー承認後にマージする。main への直接 push 禁止
   - GitHub のリモートがまだない間は、ブランチで作業し、ユーザーの承認を得てからローカルで main にマージする
-- シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める）
+- シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める。`services/.env.auth` も）
+
+## 仕様
+
+- 機能仕様: [docs/spec.md](docs/spec.md)
+- API 仕様: [backend/openapi.yaml](backend/openapi.yaml)
+- DynamoDB・S3 のデータ構造: [docs/dynamodb.md](docs/dynamodb.md)
 
 ## コマンド
 
+### バックエンド (`backend/`)
 ```bash
-pnpm dev          # tsx watch で src/index.ts を起動（ホットリロード）
+pnpm dev          # tsx watch で開発サーバー起動（ホットリロード）
 pnpm build        # tsc でコンパイル（出力: dist/。src/__tests__ は除く）
 pnpm start        # node dist/index.js で起動
 pnpm test         # vitest run（ユニットテスト）
@@ -39,25 +48,119 @@ pnpm test:watch   # vitest（ウォッチモード）
 pnpm lint         # eslint src/
 ```
 
+### クライアント (`client/`)
+```bash
+pnpm dev        # Next.js 開発サーバー起動（port 3000）
+pnpm build      # next build（standalone 出力）
+pnpm lint       # eslint src/
+```
+
+### ローカル開発環境（`services/`）
+```bash
+# 初回だけ: cognito-local に User Pool と利用者を作り、kappaas-auth の設定を .env.auth に書く
+./services/setup-local-auth.sh
+
+# 全サービス起動（LocalStack + cognito-local + kappaas-auth + backend + client）
+# 環境変数 LOCALSTACK_AUTH_TOKEN が必要
+cd services && docker-compose up
+```
+- kappaas-auth は `../kappaas-auth`（shakyo と同じフォルダ）からビルドする
+- ローカルの利用者: `user@example.com`（shakyo:user あり）、`norole@example.com`（なし）。パスワードは `shakyo-local-password`
+- ポート: client 3000、backend 8080、kappaas-auth 8081、LocalStack 4566、cognito-local 9229
+
 ### スキル（`.claude/skills/`。ユーザーが打ったときだけ動く）
 ```
-/test [パターン]  # ユニットテストを実行（パターンで絞り込み可）。失敗したら修正案を出す
-/lint             # lint を実行し、エラーは --fix で自動修正を試す
+/dev              # ローカル開発環境を起動する
+/test [パターン]  # backend のユニットテストを実行（パターンで絞り込み可）。失敗したら修正案を出す
+/lint             # backend と client の lint を実行し、エラーは --fix で自動修正を試す
 /check            # lint・ビルド・テストをまとめて実行（マージ前のチェック）
 ```
 
 ---
 
-## 構成
+## アーキテクチャ
 
-- Node.js 24 / TypeScript 6（ESM、`module: NodeNext`。相対 import には `.js` を付ける）
-- パッケージ管理は pnpm
+### 全体構成
+- **backend**: Hono（Node.js 24）、port 8080
+- **client**: Next.js 16 App Router + React 19 + MUI v7、port 3000
+- **データストア**: DynamoDB（手書きの一覧の情報）+ S3（筆跡の JSON と PNG 画像）
+- **ログイン**: kappaas-auth（Cognito を包んだ認証サービス）
+- **ローカル環境**: LocalStack（DynamoDB・S3）と cognito-local（`services/docker-compose.yml`）
 - TypeScript は 6 系にとどめる（typescript-eslint が TypeScript 7 に未対応のため）
+- backend は ESM（`module: NodeNext`）。相対 import には `.js` を付ける
 
+### クライアント → バックエンド プロキシ
+`client/src/lib/api.ts` のベース URL は `/api`。
+`client/src/app/api/[...path]/route.ts` が `/api/*` へのリクエストを
+環境変数 `BACKEND_BASE_URL`（デフォルト: `http://localhost:8080`）にプロキシする（kakeibon と同じ）。
+
+### 認証（kappaas-auth）
+- kappaas-auth はインターネットに出ていないため、ブラウザからは呼ばず、backend の `/auth/*` が代わりに呼ぶ（`services/kappaas-auth.ts`）
+  - ログインには `service: "shakyo"` を付ける。トークンの `aud` が `shakyo` になる
+  - 利用者の IP を `X-Forwarded-For` に入れて送る（kappaas-auth のレート制限に使う）。IP は `lib/client-ip.ts` で決める（`TRUSTED_PROXY_COUNT`）
+- backend の `middleware/auth.ts` がアクセストークンを検証する
+  - 公開鍵は kappaas-auth の `/.well-known/jwks.json` から取る（jose の `createRemoteJWKSet`）
+  - `iss`（`KAPPAAS_ISSUER`）・`aud=shakyo`・`typ=at+jwt`・ES256 を確かめる。だめなら 401
+  - `roles` に `user`（Cognito のグループ `shakyo:user`）がなければ 403。ログインのときにも確かめる
+  - `sub` を利用者 ID にする
+- client はアクセストークン（15分）とリフレッシュトークンを sessionStorage に置き、401 なら1回だけ取り直す
+- 環境変数: `KAPPAAS_AUTH_URL`（例: `http://kappaas-auth:8080`。`/v1` は付けない）、`KAPPAAS_ISSUER`
+
+### DynamoDB・S3 のデータ構造
+[docs/dynamodb.md](docs/dynamodb.md) を参照。
+- DynamoDB テーブル `shakyo`: `USER#{userId}` / `WRITING#{id}`（id は ULID）
+- S3 バケット `shakyo-data-bucket`: `writings/{userId}/{id}/strokes.json` と `image.png`
+
+### バックエンド構成
 ```
-src/
-├── index.ts          # エントリポイント
-├── greet.ts          # あいさつ文を返す（雛形のサンプル）
-└── __tests__/        # Vitest ユニットテスト
-    └── greet.test.ts
+backend/src/
+├── index.ts              # 起動（必須の環境変数を確かめてから待ち受ける）
+├── app.ts                # Hono アプリ、ルート登録、ヘルスチェック、エラー処理
+├── middleware/
+│   ├── auth.ts           # kappaas-auth のアクセストークンの検証（authMiddleware, verifyAccessToken）
+│   └── logger.ts         # 構造化JSONロギング（kakeibon と同じ）
+├── routes/
+│   ├── auth.ts           # /auth/*（login, refresh, logout。kappaas-auth を呼ぶ）
+│   └── writings.ts       # /writings/*（一覧・保存・1件・削除）
+├── services/
+│   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）
+│   ├── writing.ts        # 手書きの保存・一覧・取得・削除（DynamoDB と S3）
+│   ├── dynamo.ts         # DynamoDB クライアント（kakeibon から必要な関数だけ）
+│   └── s3.ts             # S3 クライアント（kakeibon から必要な関数だけ）
+├── config/
+│   └── writing-validation.ts # 手書きの入力検証（上限、PNG の確認、ID の形）
+├── lib/
+│   ├── env.ts            # 環境変数、サービス名 shakyo、必要なロール user
+│   └── client-ip.ts      # 利用者の IP（kappaas-auth と同じ考え方）
+├── __tests__/            # Vitest ユニットテスト（DynamoDB・S3・kappaas-auth はモック）
+│   ├── helpers/tokens.ts # テスト用の鍵とアクセストークン
+│   ├── helpers/fixtures.ts
+│   ├── auth-middleware.test.ts
+│   ├── auth-routes.test.ts
+│   ├── writing-validation.test.ts
+│   └── writings.test.ts
+└── types/index.ts        # 共通型定義（Point, Stroke, WritingItem など）
+```
+
+### クライアント構成
+```
+client/src/
+├── app/
+│   ├── api/[...path]/route.ts  # バックエンドへのプロキシ
+│   ├── login/                  # ログイン
+│   ├── page.tsx                # 一覧
+│   ├── write/                  # 手書き
+│   ├── writings/[id]/          # 詳細・削除
+│   ├── health/                 # ヘルスチェック
+│   └── readyz/                 # レディネスチェック（backend の /health を見る）
+├── components/
+│   ├── HandwritingCanvas.tsx   # 手書きの canvas（Pointer Events、筆圧、パームリジェクション）
+│   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
+│   └── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
+├── context/ColorModeContext.tsx # ライト/ダークモード（kakeibon と同じ）
+└── lib/
+    ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）
+    ├── handwriting.ts          # 筆跡の型、canvas への描画、PNG の作成
+    ├── format.ts               # 日時の表示
+    └── use-require-auth.ts     # ログインしていなければ /login へ移す
 ```

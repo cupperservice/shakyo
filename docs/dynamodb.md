@@ -1,0 +1,34 @@
+# DynamoDB・S3 のデータ構造
+
+## DynamoDB
+
+テーブル名: `shakyo`（環境変数 `DYNAMODB_TABLE_NAME`）。キーは `PK`（文字列）と `SK`（文字列）。GSI はない。
+
+### 手書き（`USER#{userId}` / `WRITING#{id}`）
+
+`userId` は kappaas-auth のアクセストークンの `sub`。`id` は ULID（時刻順に並ぶので、SK の降順が新しい順になる）。
+
+| 属性 | 型 | 内容 |
+| --- | --- | --- |
+| `PK` | S | `USER#{userId}` |
+| `SK` | S | `WRITING#{id}` |
+| `id` | S | 手書きの ID（ULID） |
+| `text` | S | お手本の英文。ないときは属性を置かない |
+| `width` | N | canvas の幅（px） |
+| `height` | N | canvas の高さ（px） |
+| `createdAt` | S | 保存した日時（ISO 8601） |
+| `strokesKey` | S | 筆跡の S3 のキー |
+| `imageKey` | S | 画像の S3 のキー |
+
+筆跡は大きくなりうる（DynamoDB のアイテムは 400KB まで）ので、S3 に置く。
+
+## S3
+
+バケット名: `shakyo-data-bucket`（環境変数 `S3_DATA_BUCKET_NAME`）
+
+| キー | 内容 |
+| --- | --- |
+| `writings/{userId}/{id}/strokes.json` | 筆跡（`{ x, y, t, p }` の配列の配列） |
+| `writings/{userId}/{id}/image.png` | 画像。ブラウザにはプリサインド URL（15分）で見せる |
+
+保存は S3 → DynamoDB、削除は DynamoDB → S3 の順にする。途中で失敗しても、残るのは一覧に出ない S3 のファイルだけになる。

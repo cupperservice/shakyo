@@ -1,16 +1,64 @@
 # shakyo
 
-Node.js / TypeScript のプロジェクト。
+英文を手書きで書き写し（写経）、書いたものをサーバーに保存して見返すアプリ。
+
+- client: Next.js 16 + React 19 + MUI v7
+- backend: Hono（Node.js 24）
+- データ: DynamoDB（一覧の情報）+ S3（筆跡と画像）
+- ログイン: kappaas-auth
+
+仕様は [docs/spec.md](docs/spec.md)、API は [backend/openapi.yaml](backend/openapi.yaml)、データ構造は [docs/dynamodb.md](docs/dynamodb.md) を参照。
+
+## ローカルで動かす
+
+必要なもの: Docker、AWS CLI、openssl、LocalStack の認証トークン（`LOCALSTACK_AUTH_TOKEN`）、shakyo と同じフォルダにある kappaas-auth のリポジトリ（`../kappaas-auth`）
+
+```bash
+# 初回だけ: ローカルの Cognito（cognito-local）に利用者を作り、kappaas-auth の設定を services/.env.auth に書く
+./services/setup-local-auth.sh
+
+# 起動
+cd services
+LOCALSTACK_AUTH_TOKEN=... docker-compose up
+```
+
+http://localhost:3000 を開き、次の利用者でログインする。
+
+| メールアドレス | パスワード | 内容 |
+| --- | --- | --- |
+| `user@example.com` | `shakyo-local-password` | shakyo を使える |
+| `norole@example.com` | `shakyo-local-password` | shakyo の権限がない（ログインすると 403） |
+
+やり直すときは、`docker-compose down` してから `services/.env.auth` と `services/cognito-local/data` を消し、`setup-local-auth.sh` を実行し直す。
+
+| サービス | ポート |
+| --- | --- |
+| client | 3000 |
+| backend | 8080 |
+| kappaas-auth | 8081 |
+| LocalStack | 4566 |
+| cognito-local | 9229 |
 
 ## コマンド
 
+### backend（`backend/`）
+
 | コマンド | 内容 |
 | --- | --- |
-| `pnpm install` | 依存パッケージを入れる |
-| `pnpm dev` | `src/index.ts` を tsx で動かす（変更を見て再起動） |
+| `pnpm dev` | 開発サーバーを起動する（変更を見て再起動） |
 | `pnpm build` | `dist/` にビルドする |
 | `pnpm start` | ビルドした `dist/index.js` を動かす |
-| `pnpm test` | vitest でテストを流す |
+| `pnpm test` | vitest でユニットテストを流す |
+| `pnpm lint` | eslint で `src/` を調べる |
+
+backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappaas-auth の URL。`/v1` は付けない）と `KAPPAAS_ISSUER`（kappaas-auth のトークンの発行者）が要る。
+
+### client（`client/`）
+
+| コマンド | 内容 |
+| --- | --- |
+| `pnpm dev` | 開発サーバーを起動する（port 3000） |
+| `pnpm build` | ビルドする |
 | `pnpm lint` | eslint で `src/` を調べる |
 
 ## Claude Code のスキル
@@ -19,6 +67,7 @@ Node.js / TypeScript のプロジェクト。
 
 | スキル | 内容 |
 | --- | --- |
-| `/test [パターン]` | ユニットテストを実行する |
-| `/lint` | lint を実行し、エラーは自動修正を試す |
+| `/dev` | ローカル開発環境を起動する |
+| `/test [パターン]` | backend のユニットテストを実行する |
+| `/lint` | backend と client の lint を実行し、エラーは自動修正を試す |
 | `/check` | lint・ビルド・テストをまとめて実行する |

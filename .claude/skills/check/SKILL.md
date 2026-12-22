@@ -8,19 +8,29 @@ disable-model-invocation: true
 
 ## 手順
 
-1. lint:
+1. クライアントの lint:
    ```bash
-   pnpm lint
+   cd client && pnpm lint
    ```
 
-2. ビルド:
+2. クライアントのビルド:
    ```bash
-   pnpm build
+   cd client && pnpm build
    ```
 
-3. ユニットテスト:
+3. バックエンドの lint:
    ```bash
-   pnpm test
+   cd backend && pnpm lint
    ```
 
-4. 全て成功したら「チェック完了」と報告。失敗があれば原因を分析して修正案を提示。
+4. バックエンドのビルド:
+   ```bash
+   cd backend && pnpm build
+   ```
+
+5. バックエンドのユニットテスト:
+   ```bash
+   cd backend && pnpm test
+   ```
+
+6. 全て成功したら「チェック完了」と報告。失敗があれば原因を分析して修正案を提示。
