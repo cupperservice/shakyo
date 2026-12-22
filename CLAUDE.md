@@ -67,7 +67,7 @@ cd services && docker-compose up
 - kappaas-auth は `../kappaas-auth`（shakyo と同じフォルダ）からビルドする
 - ローカルの利用者: `user@example.com`（shakyo:user あり）、`norole@example.com`（なし）。パスワードは `shakyo-local-password`
 - ポート: client 3000、backend 8080、kappaas-auth 8081、LocalStack 4566、cognito-local 9229
-- iPad から開くときは、`services/.env` に `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566` を書く（画像のプリサインド URL のホスト。既定は localhost）
+- iPad から開くときは、`services/.env` に `ALLOWED_DEV_ORIGINS=<Mac の IP>`（Next.js の開発サーバーが別の端末に開発用のファイルを配るため。`client/next.config.ts` の allowedDevOrigins）と `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566`（画像のプリサインド URL のホスト。既定は localhost）を書く
 
 ### スキル（`.claude/skills/`。ユーザーが打ったときだけ動く）
 ```

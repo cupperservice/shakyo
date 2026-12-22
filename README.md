@@ -31,9 +31,12 @@ http://localhost:3000 を開き、次の利用者でログインする。
 
 ### iPad から開く
 
-同じネットワークにつないだ iPad から `http://<Mac の IP>:3000` を開く。一覧のサムネイルも出すには、`services/.env` に次を書いてから `docker-compose up -d` する（画像の URL が Mac の IP になる）。
+同じネットワークにつないだ iPad から `http://<Mac の IP>:3000` を開く。その前に、`services/.env` に次を書いてから `docker-compose up -d` する。
 
 ```
+# 開発サーバーが、localhost 以外から開いた画面にも開発用のファイルを配るようにする（ないと読み込み中のまま止まる）
+ALLOWED_DEV_ORIGINS=<Mac の IP>
+# 一覧のサムネイルの URL を Mac の IP にする
 S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566
 ```
 

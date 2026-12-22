@@ -100,10 +100,13 @@ services:
     volumes:
       - ../client/src:/app/src
       - ../client/public:/app/public
+      - ../client/next.config.ts:/app/next.config.ts
     environment:
       - NODE_ENV=development
       - BACKEND_BASE_URL=http://backend:8080
       - WATCHPACK_POLLING=true
+      # iPad など別の端末から開くときは Mac の IP にする（services/.env に書く）
+      - ALLOWED_DEV_ORIGINS=${ALLOWED_DEV_ORIGINS:-}
     depends_on:
       - backend
     restart: unless-stopped
