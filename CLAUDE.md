@@ -148,7 +148,7 @@ client/src/
 ├── app/
 │   ├── api/[...path]/route.ts  # バックエンドへのプロキシ
 │   ├── login/                  # ログイン
-│   ├── page.tsx                # 一覧
+│   ├── page.tsx                # 一覧（カード表示・リスト表示の切り替え）
 │   ├── write/                  # 手書き
 │   ├── writings/[id]/          # 詳細・削除
 │   ├── health/                 # ヘルスチェック
@@ -162,5 +162,6 @@ client/src/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）
     ├── handwriting.ts          # 筆跡の型、canvas への描画、PNG の作成
     ├── format.ts               # 日時の表示
+    ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
     └── use-require-auth.ts     # ログインしていなければ /login へ移す
 ```
