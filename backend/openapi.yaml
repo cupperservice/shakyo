@@ -356,8 +356,29 @@ components:
           description: 筆圧
 
     Stroke:
-      type: array
+      type: object
       description: 1画（ペンを下ろしてから上げるまで）
+      required: [color, width, points]
+      properties:
+        color:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: 線の色。保存するときは小文字にそろえる
+          examples: ['#1565c0']
+        width:
+          type: number
+          minimum: 0.5
+          maximum: 20
+          description: 筆圧をかける前の線の太さ（px）。線の太さは width × (0.5 + 筆圧)
+        points:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Point'
+
+    LegacyStroke:
+      type: array
+      description: 色と太さを選べるようにする前の1画（点の配列だけ）。黒（#1a1a1a）・太さ 3 として扱う
       minItems: 1
       items:
         $ref: '#/components/schemas/Point'
@@ -390,7 +411,9 @@ components:
           maxItems: 20000
           description: 筆跡。座標は全ページを縦につなげたもの。点は全部で 300,000 個まで
           items:
-            $ref: '#/components/schemas/Stroke'
+            oneOf:
+              - $ref: '#/components/schemas/Stroke'
+              - $ref: '#/components/schemas/LegacyStroke'
         image:
           type: string
           description: 1ページ目の PNG の base64（`data:image/png;base64,` で始まる data URL でもよい）。3MB まで

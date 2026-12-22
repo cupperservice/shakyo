@@ -155,7 +155,8 @@ client/src/
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）
 ├── components/
-│   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き、指はスクロール）
+│   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き・消し、指はスクロール）
+│   ├── PenToolbar.tsx          # ペンと消しゴムの切り替え、色（6色とカラーピッカー）、太さ（細・中・太）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
 │   ├── WritingPages.tsx        # 保存した筆跡を全ページ描き直して見せる（詳細画面）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
@@ -163,8 +164,9 @@ client/src/
 ├── context/ColorModeContext.tsx # ライト/ダークモード（kakeibon と同じ）
 └── lib/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）
-    ├── handwriting.ts          # 筆跡の型、ページの大きさ、ページの描画、1ページ目の PNG の作成
+    ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
+    ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
     └── use-require-auth.ts     # ログインしていなければ /login へ移す
 ```
