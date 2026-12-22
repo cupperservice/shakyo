@@ -8,6 +8,7 @@ import Tooltip from "@mui/material/Tooltip";
 import CreateIcon from "@mui/icons-material/Create";
 import PaletteIcon from "@mui/icons-material/Palette";
 import { PEN_COLORS, PEN_WIDTHS, type PenStyle } from "@/lib/handwriting";
+import EraserIcon from "./EraserIcon";
 import type { ToolMode } from "./HandwritingCanvas";
 
 interface Props {
@@ -53,13 +54,16 @@ export default function PenToolbar({ mode, onModeChange, pen, onPenChange, disab
         onChange={(_, next: ToolMode | null) => next && onModeChange(next)}
         aria-label="道具"
       >
-        <ToggleButton value="pen" sx={{ gap: 0.5, px: 1.5 }}>
-          <CreateIcon fontSize="small" />
-          ペン
-        </ToggleButton>
-        <ToggleButton value="eraser" sx={{ px: 1.5 }}>
-          消しゴム
-        </ToggleButton>
+        <Tooltip title="ペン">
+          <ToggleButton value="pen" aria-label="ペン" sx={{ px: 1.5 }}>
+            <CreateIcon />
+          </ToggleButton>
+        </Tooltip>
+        <Tooltip title="消しゴム">
+          <ToggleButton value="eraser" aria-label="消しゴム" sx={{ px: 1.5 }}>
+            <EraserIcon />
+          </ToggleButton>
+        </Tooltip>
       </ToggleButtonGroup>
 
       <Divider orientation="vertical" flexItem />
