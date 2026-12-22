@@ -23,3 +23,4 @@ dist/
 # LocalStack・cognito-local のデータ
 services/localstack/data/
 services/cognito-local/data/
+services/.env.auth

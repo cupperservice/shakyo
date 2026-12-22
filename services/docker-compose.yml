@@ -1,0 +1,108 @@
+# shakyo のローカル開発環境
+# 初回は ./setup-local-auth.sh を実行してから docker-compose up する（README 参照）
+services:
+  localstack:
+    image: localstack/localstack:latest
+    container_name: shakyo-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3,dynamodb
+      - DEBUG=1
+      - PERSISTENCE=1
+      - LOCALSTACK_AUTH_TOKEN=${LOCALSTACK_AUTH_TOKEN:?LOCALSTACK_AUTH_TOKEN を設定してください}
+    volumes:
+      - ./localstack/data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./init-scripts:/etc/localstack/init/ready.d
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # kappaas-auth が使う Cognito の代わり
+  cognito-local:
+    image: jagregory/cognito-local:latest
+    container_name: shakyo-cognito-local
+    ports:
+      - "9229:9229"
+    volumes:
+      - ./cognito-local/data:/app/.cognito
+
+  # ログイン。kappaas-auth のリポジトリ（shakyo と同じフォルダにある前提）から動かす
+  kappaas-auth:
+    build:
+      context: ../../kappaas-auth
+      target: dev
+    container_name: shakyo-kappaas-auth
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../../kappaas-auth/src:/app/src
+    # setup-local-auth.sh が作る（User Pool・クライアントの ID、署名鍵、暗号化鍵）
+    env_file:
+      - ./.env.auth
+    environment:
+      - AWS_REGION=ap-northeast-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - COGNITO_ENDPOINT=http://cognito-local:9229
+      # cognito-local はシークレットを検証しないため、値は何でもよい
+      - COGNITO_CLIENT_SECRET=local-dummy-secret
+      - KAPPAAS_ISSUER=http://kappaas-auth.local
+      - KAPPAAS_SERVICES=shakyo
+      - KAPPAAS_SIGNING_KEY_ID=local-key
+      - PORT=8080
+      # shakyo の backend が利用者の IP を X-Forwarded-For の右端に入れて送る
+      - TRUSTED_PROXY_COUNT=1
+    depends_on:
+      - cognito-local
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.dev
+    container_name: shakyo-backend
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../backend/src:/app/src
+    environment:
+      - NODE_ENV=development
+      - S3_ENDPOINT=http://localstack:4566
+      - S3_PUBLIC_ENDPOINT=http://localhost:4566
+      - S3_DATA_BUCKET_NAME=shakyo-data-bucket
+      - DYNAMODB_ENDPOINT=http://localstack:4566
+      - DYNAMODB_TABLE_NAME=shakyo
+      - AWS_REGION=ap-northeast-1
+      # LocalStack 用のダミー認証情報
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - KAPPAAS_AUTH_URL=http://kappaas-auth:8080
+      - KAPPAAS_ISSUER=http://kappaas-auth.local
+    depends_on:
+      localstack:
+        condition: service_healthy
+      kappaas-auth:
+        condition: service_started
+    restart: unless-stopped
+
+  client:
+    build:
+      context: ../client
+      dockerfile: Dockerfile.dev
+    container_name: shakyo-client
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../client/src:/app/src
+      - ../client/public:/app/public
+    environment:
+      - NODE_ENV=development
+      - BACKEND_BASE_URL=http://backend:8080
+      - WATCHPACK_POLLING=true
+    depends_on:
+      - backend
+    restart: unless-stopped
