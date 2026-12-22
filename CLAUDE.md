@@ -67,6 +67,7 @@ cd services && docker-compose up
 - kappaas-auth は `../kappaas-auth`（shakyo と同じフォルダ）からビルドする
 - ローカルの利用者: `user@example.com`（shakyo:user あり）、`norole@example.com`（なし）。パスワードは `shakyo-local-password`
 - ポート: client 3000、backend 8080、kappaas-auth 8081、LocalStack 4566、cognito-local 9229
+- iPad から開くときは、`services/.env` に `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566` を書く（画像のプリサインド URL のホスト。既定は localhost）
 
 ### スキル（`.claude/skills/`。ユーザーが打ったときだけ動く）
 ```

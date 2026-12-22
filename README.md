@@ -29,6 +29,16 @@ http://localhost:3000 を開き、次の利用者でログインする。
 | `user@example.com` | `shakyo-local-password` | shakyo を使える |
 | `norole@example.com` | `shakyo-local-password` | shakyo の権限がない（ログインすると 403） |
 
+### iPad から開く
+
+同じネットワークにつないだ iPad から `http://<Mac の IP>:3000` を開く。一覧のサムネイルも出すには、`services/.env` に次を書いてから `docker-compose up -d` する（画像の URL が Mac の IP になる）。
+
+```
+S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566
+```
+
+Mac の IP は `ipconfig getifaddr en0` で調べる。
+
 やり直すときは、`docker-compose down` してから `services/.env.auth` と `services/cognito-local/data` を消し、`setup-local-auth.sh` を実行し直す。
 
 | サービス | ポート |

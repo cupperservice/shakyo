@@ -72,7 +72,8 @@ services:
     environment:
       - NODE_ENV=development
       - S3_ENDPOINT=http://localstack:4566
-      - S3_PUBLIC_ENDPOINT=http://localhost:4566
+      # 画像の URL のホスト。iPad など別の端末から開くときは Mac の IP にする（services/.env に書く）
+      - S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-http://localhost:4566}
       - S3_DATA_BUCKET_NAME=shakyo-data-bucket
       - DYNAMODB_ENDPOINT=http://localstack:4566
       - DYNAMODB_TABLE_NAME=shakyo
