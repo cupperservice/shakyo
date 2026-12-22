@@ -8,12 +8,18 @@ export const MAX_PAGES = 20;
 export const MAX_STROKES = 20_000;
 export const MAX_TOTAL_POINTS = 300_000;
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+export const MIN_STROKE_WIDTH = 0.5;
+export const MAX_STROKE_WIDTH = 20;
+/** 色と太さを選べるようにする前の筆跡（点の配列だけ）に使う、黒・中のペン */
+export const DEFAULT_STROKE_COLOR = "#1a1a1a";
+export const DEFAULT_STROKE_WIDTH = 3;
 /** POST /writings の本文の上限（画像の base64 と、最大 20 ページ分の筆跡の JSON が入る） */
 export const MAX_WRITING_BODY_BYTES = 20 * 1024 * 1024;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const DATA_URL_PREFIX = "data:image/png;base64,";
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 // ulid が作る ID（Crockford base32 の26文字）
 const WRITING_ID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -53,6 +59,34 @@ function parsePoint(value: unknown): Point | null {
   return { x, y, t, p };
 }
 
+const INVALID_STROKES = "筆跡の形式が正しくありません";
+
+/**
+ * S3 に保存済みの1画を、いまの形（{ color, width, points }）にする。
+ * 色と太さを選べるようにする前は、点の配列だけを保存していた
+ */
+export function normalizeStoredStroke(raw: unknown): Stroke {
+  if (Array.isArray(raw)) {
+    return { color: DEFAULT_STROKE_COLOR, width: DEFAULT_STROKE_WIDTH, points: raw as Point[] };
+  }
+  return raw as Stroke;
+}
+
+/** 送られてきた1画の色・太さ・点の配列を取り出す。点の配列だけの古い形は黒・中にする */
+function readStrokeShape(
+  raw: unknown
+): { color: string; width: number; rawPoints: unknown[] } | null {
+  if (Array.isArray(raw)) {
+    return { color: DEFAULT_STROKE_COLOR, width: DEFAULT_STROKE_WIDTH, rawPoints: raw };
+  }
+  if (typeof raw !== "object" || raw === null) return null;
+  const { color, width, points } = raw as Record<string, unknown>;
+  if (typeof color !== "string" || !COLOR_PATTERN.test(color)) return null;
+  if (!isFiniteNumber(width) || width < MIN_STROKE_WIDTH || width > MAX_STROKE_WIDTH) return null;
+  if (!Array.isArray(points)) return null;
+  return { color: color.toLowerCase(), width, rawPoints: points };
+}
+
 function parseStrokes(value: unknown): ValidationResult<Stroke[]> {
   if (!Array.isArray(value)) return { ok: false, error: "筆跡の形式が正しくありません" };
   if (value.length === 0) return { ok: false, error: "何も書かれていません" };
@@ -61,18 +95,17 @@ function parseStrokes(value: unknown): ValidationResult<Stroke[]> {
   const strokes: Stroke[] = [];
   let totalPoints = 0;
   for (const rawStroke of value) {
-    if (!Array.isArray(rawStroke) || rawStroke.length === 0) {
-      return { ok: false, error: "筆跡の形式が正しくありません" };
-    }
-    totalPoints += rawStroke.length;
+    const shape = readStrokeShape(rawStroke);
+    if (!shape || shape.rawPoints.length === 0) return { ok: false, error: INVALID_STROKES };
+    totalPoints += shape.rawPoints.length;
     if (totalPoints > MAX_TOTAL_POINTS) return { ok: false, error: "筆跡が長すぎます" };
-    const stroke: Stroke = [];
-    for (const rawPoint of rawStroke) {
+    const points: Point[] = [];
+    for (const rawPoint of shape.rawPoints) {
       const point = parsePoint(rawPoint);
-      if (!point) return { ok: false, error: "筆跡の形式が正しくありません" };
-      stroke.push(point);
+      if (!point) return { ok: false, error: INVALID_STROKES };
+      points.push(point);
     }
-    strokes.push(stroke);
+    strokes.push({ color: shape.color, width: shape.width, points });
   }
   return { ok: true, value: strokes };
 }

@@ -1,4 +1,6 @@
-/** 筆跡の1点。x・y は canvas 上の座標（px）、t は書き始めからの経過ミリ秒、p は筆圧（0〜1） */
+/**
+ * 筆跡の1点。x・y は全ページを縦につなげた座標（px）、t は書き始めからの経過ミリ秒、p は筆圧（0〜1）
+ */
 export interface Point {
   x: number;
   y: number;
@@ -6,8 +8,15 @@ export interface Point {
   p: number;
 }
 
-/** 1画（ペンを下ろしてから上げるまで）の点の並び */
-export type Stroke = Point[];
+/**
+ * 1画（ペンを下ろしてから上げるまで）。color は "#rrggbb"、width は筆圧をかける前の線の太さ（px）。
+ * 色と太さを選べるようにする前は点の配列（Point[]）だけを保存していた（normalizeStoredStroke で直す）
+ */
+export interface Stroke {
+  color: string;
+  width: number;
+  points: Point[];
+}
 
 /** DynamoDB に置く手書き1件（PK=USER#{userId}, SK=WRITING#{id}） */
 export interface WritingItem {

@@ -9,10 +9,14 @@ export function validWritingBody(overrides: Record<string, unknown> = {}): Recor
     height: 400,
     pageHeight: 400,
     strokes: [
-      [
-        { x: 10, y: 20, t: 0, p: 0.5 },
-        { x: 12, y: 24, t: 16, p: 0.6 },
-      ],
+      {
+        color: "#1565c0",
+        width: 6,
+        points: [
+          { x: 10, y: 20, t: 0, p: 0.5 },
+          { x: 12, y: 24, t: 16, p: 0.6 },
+        ],
+      },
     ],
     image: PNG_BASE64,
     ...overrides,

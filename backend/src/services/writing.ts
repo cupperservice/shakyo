@@ -1,5 +1,5 @@
 import { ulid } from "ulid";
-import type { WritingInput } from "../config/writing-validation.js";
+import { normalizeStoredStroke, type WritingInput } from "../config/writing-validation.js";
 import type { Stroke, WritingDetail, WritingItem, WritingSummary } from "../types/index.js";
 import { deleteItem, getItem, putItem, query } from "./dynamo.js";
 import { DATA_BUCKET, deleteObjects, getObjectBinary, getPresignedUrl, putObjectBinary } from "./s3.js";
@@ -75,7 +75,9 @@ export async function getWriting(userId: string, id: string): Promise<WritingDet
   const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
   if (!item) return null;
   const object = await getObjectBinary(DATA_BUCKET, item.strokesKey);
-  const strokes: Stroke[] = object ? JSON.parse(new TextDecoder().decode(object.data)) : [];
+  const stored: unknown[] = object ? JSON.parse(new TextDecoder().decode(object.data)) : [];
+  // 色と太さを選べるようにする前に保存した筆跡（点の配列だけ）も、いまの形で返す
+  const strokes: Stroke[] = stored.map(normalizeStoredStroke);
   return { ...(await toSummary(item)), strokes };
 }
 

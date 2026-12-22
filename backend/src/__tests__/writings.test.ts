@@ -192,6 +192,29 @@ describe("GET /writings", () => {
 });
 
 describe("GET /writings/:id", () => {
+  test("色と太さを選べるようにする前の筆跡（点の配列だけ）も、黒・中のペンの形で返す", async () => {
+    const id = "01JFZ8Y8Q2C3D4E5F6G7H8J9K0";
+    const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
+    mockTable.set(`USER#user-a|WRITING#${id}`, {
+      PK: "USER#user-a",
+      SK: `WRITING#${id}`,
+      id,
+      width: 1200,
+      height: 600,
+      createdAt: "2026-12-22T00:00:00.000Z",
+      strokesKey: `writings/user-a/${id}/strokes.json`,
+      imageKey: `writings/user-a/${id}/image.png`,
+    });
+    mockObjects.set(`writings/user-a/${id}/strokes.json`, {
+      data: new TextEncoder().encode(JSON.stringify([points])),
+      contentType: "application/json",
+    });
+
+    const { writing } = await (await request("GET", `/writings/${id}`, tokenA)).json();
+
+    expect(writing.strokes).toEqual([{ color: "#1a1a1a", width: 3, points }]);
+  });
+
   test("筆跡を付けて返す", async () => {
     const created = await create(tokenA);
 

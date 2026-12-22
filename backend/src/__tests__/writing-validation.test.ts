@@ -3,10 +3,13 @@ import {
   MAX_CANVAS_SIZE,
   MAX_IMAGE_BYTES,
   MAX_PAGES,
+  MAX_STROKE_WIDTH,
+  MIN_STROKE_WIDTH,
   MAX_STROKES,
   MAX_TITLE_LENGTH,
   MAX_TOTAL_POINTS,
   isValidWritingId,
+  normalizeStoredStroke,
   parsePngBase64,
   validateWritingInput,
 } from "../config/writing-validation.js";
@@ -100,35 +103,75 @@ describe("validateWritingInput", () => {
 
   test("筆跡の形がおかしければ断る", () => {
     const point = { x: 1, y: 1, t: 0, p: 0.5 };
+    const stroke = (points: unknown[]) => ({ color: "#000000", width: 3, points });
     const bad = [
       "x",
-      [[]],
-      [["x"]],
-      [[{ ...point, x: "1" }]],
-      [[{ ...point, y: Number.NaN }]],
-      [[{ ...point, t: -1 }]],
-      [[{ ...point, p: 1.5 }]],
-      [[{ x: 1, y: 1, t: 0 }]],
+      ["x"],
+      [stroke([])],
+      [stroke(["x"])],
+      [stroke([{ ...point, x: "1" }])],
+      [stroke([{ ...point, y: Number.NaN }])],
+      [stroke([{ ...point, t: -1 }])],
+      [stroke([{ ...point, p: 1.5 }])],
+      [stroke([{ x: 1, y: 1, t: 0 }])],
+      [{ color: "#000000", width: 3 }],
+      [{ color: "#000000", width: 3, points: "x" }],
     ];
-    for (const strokes of bad) expectError(validWritingBody({ strokes }));
+    for (const strokes of bad) expect(expectError(validWritingBody({ strokes }))).toBe("筆跡の形式が正しくありません");
   });
 
-  test("点に余計な属性があっても保存しない", () => {
+  test("画ごとの色と太さを受け取る（色は小文字にそろえる）", () => {
+    const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
     const result = validateWritingInput(
-      validWritingBody({ strokes: [[{ x: 1, y: 2, t: 0, p: 0.5, extra: "x" }]] })
+      validWritingBody({ strokes: [{ color: "#D32F2F", width: 1.5, points }] })
     );
-    expect(result.ok && result.value.strokes).toEqual([[{ x: 1, y: 2, t: 0, p: 0.5 }]]);
+    expect(result.ok && result.value.strokes).toEqual([{ color: "#d32f2f", width: 1.5, points }]);
+  });
+
+  test("色は # と16進6桁", () => {
+    const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
+    for (const color of ["#fff", "red", "#12345g", "1565c0", 0x1565c0, undefined]) {
+      expectError(validWritingBody({ strokes: [{ color, width: 3, points }] }));
+    }
+  });
+
+  test("太さは下限から上限まで", () => {
+    const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
+    for (const width of [MIN_STROKE_WIDTH, MAX_STROKE_WIDTH]) {
+      expect(validateWritingInput(validWritingBody({ strokes: [{ color: "#000000", width, points }] })).ok).toBe(true);
+    }
+    for (const width of [MIN_STROKE_WIDTH - 0.1, MAX_STROKE_WIDTH + 0.1, "3", Number.NaN, undefined]) {
+      expectError(validWritingBody({ strokes: [{ color: "#000000", width, points }] }));
+    }
+  });
+
+  test("点の配列だけの古い形も受け付け、黒・中のペンにする", () => {
+    const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
+    const result = validateWritingInput(validWritingBody({ strokes: [points] }));
+    expect(result.ok && result.value.strokes).toEqual([{ color: "#1a1a1a", width: 3, points }]);
+  });
+
+  test("画や点に余計な属性があっても保存しない", () => {
+    const result = validateWritingInput(
+      validWritingBody({
+        strokes: [{ color: "#000000", width: 3, extra: 1, points: [{ x: 1, y: 2, t: 0, p: 0.5, extra: "x" }] }],
+      })
+    );
+    expect(result.ok && result.value.strokes).toEqual([
+      { color: "#000000", width: 3, points: [{ x: 1, y: 2, t: 0, p: 0.5 }] },
+    ]);
   });
 
   test("画数が多すぎれば断る", () => {
-    const stroke = [{ x: 1, y: 1, t: 0, p: 0.5 }];
+    const stroke = { color: "#000000", width: 3, points: [{ x: 1, y: 1, t: 0, p: 0.5 }] };
     expect(expectError(validWritingBody({ strokes: Array(MAX_STROKES + 1).fill(stroke) }))).toBe(
       "画数が多すぎます"
     );
   });
 
   test("点が多すぎれば断る", () => {
-    const stroke = Array(MAX_TOTAL_POINTS / 2 + 1).fill({ x: 1, y: 1, t: 0, p: 0.5 });
+    const points = Array(MAX_TOTAL_POINTS / 2 + 1).fill({ x: 1, y: 1, t: 0, p: 0.5 });
+    const stroke = { color: "#000000", width: 3, points };
     expect(expectError(validWritingBody({ strokes: [stroke, stroke] }))).toBe("筆跡が長すぎます");
   });
 
@@ -166,5 +209,17 @@ describe("isValidWritingId", () => {
     expect(isValidWritingId("01jfz8y8q2c3d4e5f6g7h8j9k0")).toBe(false);
     expect(isValidWritingId("../../etc")).toBe(false);
     expect(isValidWritingId("01JFZ8Y8Q2C3D4E5F6G7H8J9KU")).toBe(false);
+  });
+});
+
+describe("normalizeStoredStroke", () => {
+  test("点の配列だけの古い形を、黒・中のペンにする", () => {
+    const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
+    expect(normalizeStoredStroke(points)).toEqual({ color: "#1a1a1a", width: 3, points });
+  });
+
+  test("いまの形はそのまま返す", () => {
+    const stroke = { color: "#1565c0", width: 6, points: [{ x: 1, y: 2, t: 0, p: 0.5 }] };
+    expect(normalizeStoredStroke(stroke)).toEqual(stroke);
   });
 });
