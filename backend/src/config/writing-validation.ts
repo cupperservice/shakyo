@@ -1,6 +1,5 @@
 import type { Point, Stroke } from "../types/index.js";
 
-export const MAX_TEXT_LENGTH = 2000;
 export const MAX_CANVAS_SIZE = 4096;
 export const MAX_STROKES = 2000;
 export const MAX_TOTAL_POINTS = 100_000;
@@ -15,7 +14,6 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 const WRITING_ID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export interface WritingInput {
-  text: string | null;
   width: number;
   height: number;
   strokes: Stroke[];
@@ -91,16 +89,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "リクエストの形式が正しくありません" };
   }
-  const { text, width, height, strokes, image } = body as Record<string, unknown>;
-
-  let normalizedText: string | null = null;
-  if (text !== undefined && text !== null) {
-    if (typeof text !== "string") return { ok: false, error: "英文の形式が正しくありません" };
-    if (text.length > MAX_TEXT_LENGTH) {
-      return { ok: false, error: `英文は${MAX_TEXT_LENGTH}文字以内にしてください` };
-    }
-    normalizedText = text.trim() || null;
-  }
+  const { width, height, strokes, image } = body as Record<string, unknown>;
 
   if (!isCanvasSize(width) || !isCanvasSize(height)) {
     return { ok: false, error: "大きさが正しくありません" };
@@ -115,7 +104,6 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   return {
     ok: true,
     value: {
-      text: normalizedText,
       width,
       height,
       strokes: parsedStrokes.value,

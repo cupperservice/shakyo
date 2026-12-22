@@ -14,7 +14,6 @@ export interface WritingItem {
   PK: string;
   SK: string;
   id: string;
-  text?: string;
   width: number;
   height: number;
   createdAt: string;
@@ -25,7 +24,6 @@ export interface WritingItem {
 /** 一覧で返す1件 */
 export interface WritingSummary {
   id: string;
-  text: string | null;
   width: number;
   height: number;
   createdAt: string;

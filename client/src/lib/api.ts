@@ -135,7 +135,6 @@ export const authApi = {
 
 export interface WritingSummary {
   id: string;
-  text: string | null;
   width: number;
   height: number;
   createdAt: string;
@@ -147,7 +146,6 @@ export interface WritingDetail extends WritingSummary {
 }
 
 export interface CreateWritingInput {
-  text: string;
   width: number;
   height: number;
   strokes: Stroke[];

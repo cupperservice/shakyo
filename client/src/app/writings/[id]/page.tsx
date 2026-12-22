@@ -59,21 +59,11 @@ function WritingView({ id }: { id: string }) {
       <Typography variant="body2" color="text.secondary">
         {formatDateTime(writing.createdAt)}
       </Typography>
-      {writing.text && (
-        <Paper sx={{ p: 2 }}>
-          <Typography variant="caption" color="text.secondary">
-            お手本の英文
-          </Typography>
-          <Typography lang="en" sx={{ whiteSpace: "pre-wrap" }}>
-            {writing.text}
-          </Typography>
-        </Paper>
-      )}
       <Paper sx={{ p: { xs: 1, sm: 2 } }}>
         <Box
           component="img"
           src={writing.imageUrl}
-          alt={writing.text ?? "手書き"}
+          alt="手書き"
           sx={{
             display: "block",
             width: "100%",

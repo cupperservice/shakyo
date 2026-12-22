@@ -5,7 +5,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import SaveIcon from "@mui/icons-material/Save";
@@ -15,11 +14,8 @@ import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi } from "@/lib/api";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, strokesToPngDataUrl, type Stroke } from "@/lib/handwriting";
 
-const MAX_TEXT_LENGTH = 2000;
-
 function WriteForm() {
   const router = useRouter();
-  const [text, setText] = useState("");
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -29,7 +25,6 @@ function WriteForm() {
     setSaving(true);
     try {
       await writingsApi.create({
-        text,
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         strokes,
@@ -44,16 +39,6 @@ function WriteForm() {
 
   return (
     <Box sx={{ display: "grid", gap: 2 }}>
-      <TextField
-        label="お手本の英文（任意）"
-        placeholder="The quick brown fox jumps over the lazy dog."
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        multiline
-        minRows={2}
-        fullWidth
-        slotProps={{ htmlInput: { maxLength: MAX_TEXT_LENGTH, lang: "en" } }}
-      />
       <Paper sx={{ p: { xs: 1, sm: 2 } }}>
         <HandwritingCanvas strokes={strokes} onChange={setStrokes} />
       </Paper>

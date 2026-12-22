@@ -366,10 +366,6 @@ components:
       type: object
       required: [width, height, strokes, image]
       properties:
-        text:
-          type: [string, 'null']
-          maxLength: 2000
-          description: お手本の英文（任意）。前後の空白は取り、空なら保存しない
         width:
           type: integer
           minimum: 1
@@ -393,13 +389,11 @@ components:
 
     WritingSummary:
       type: object
-      required: [id, text, width, height, createdAt, imageUrl]
+      required: [id, width, height, createdAt, imageUrl]
       properties:
         id:
           type: string
           description: ULID
-        text:
-          type: [string, 'null']
         width:
           type: integer
         height:

@@ -13,7 +13,6 @@
 | `PK` | S | `USER#{userId}` |
 | `SK` | S | `WRITING#{id}` |
 | `id` | S | 手書きの ID（ULID） |
-| `text` | S | お手本の英文。ないときは属性を置かない |
 | `width` | N | canvas の幅（px） |
 | `height` | N | canvas の高さ（px） |
 | `createdAt` | S | 保存した日時（ISO 8601） |

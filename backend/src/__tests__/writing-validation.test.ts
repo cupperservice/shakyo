@@ -3,7 +3,6 @@ import {
   MAX_CANVAS_SIZE,
   MAX_IMAGE_BYTES,
   MAX_STROKES,
-  MAX_TEXT_LENGTH,
   MAX_TOTAL_POINTS,
   isValidWritingId,
   parsePngBase64,
@@ -22,31 +21,15 @@ describe("validateWritingInput", () => {
     const result = validateWritingInput(validWritingBody());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.text).toBe("The quick brown fox");
     expect(result.value.width).toBe(800);
     expect(result.value.strokes).toHaveLength(1);
     expect(result.value.image[0]).toBe(0x89);
   });
 
-  test("英文はなくてもよく、空白だけなら null にする", () => {
-    for (const text of [undefined, null, "   "]) {
-      const result = validateWritingInput(validWritingBody({ text }));
-      expect(result.ok && result.value.text).toBeNull();
-    }
-  });
-
-  test("英文の前後の空白を取る", () => {
-    const result = validateWritingInput(validWritingBody({ text: "  Hello  " }));
-    expect(result.ok && result.value.text).toBe("Hello");
-  });
-
-  test("英文が長すぎれば断る", () => {
-    expectError(validWritingBody({ text: "a".repeat(MAX_TEXT_LENGTH + 1) }));
-    expect(validateWritingInput(validWritingBody({ text: "a".repeat(MAX_TEXT_LENGTH) })).ok).toBe(true);
-  });
-
-  test("英文が文字列でなければ断る", () => {
-    expectError(validWritingBody({ text: 123 }));
+  test("知らない項目（以前のお手本の英文 text など）は無視する", () => {
+    const result = validateWritingInput(validWritingBody({ text: "The quick brown fox" }));
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.value).not.toHaveProperty("text");
   });
 
   test("大きさは1以上の整数で、上限まで", () => {

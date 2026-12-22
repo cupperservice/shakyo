@@ -4,7 +4,6 @@ export const PNG_BASE64 =
 
 export function validWritingBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    text: "The quick brown fox",
     width: 800,
     height: 400,
     strokes: [

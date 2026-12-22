@@ -24,8 +24,6 @@ import { ApiError, writingsApi, type WritingSummary } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useListView, type ListView } from "@/lib/list-view";
 
-const NO_TEXT_LABEL = "（英文なし）";
-
 /** カードを並べる表示 */
 function WritingCards({ writings }: { writings: WritingSummary[] }) {
   return (
@@ -42,24 +40,11 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
             <CardMedia
               component="img"
               image={writing.imageUrl}
-              alt={writing.text ?? "手書き"}
+              alt="手書き"
               sx={{ aspectRatio: `${writing.width} / ${writing.height}`, bgcolor: "#ffffff" }}
             />
-            <CardContent>
-              <Typography
-                variant="body2"
-                sx={{
-                  display: "-webkit-box",
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                  minHeight: "2.9em",
-                }}
-                color={writing.text ? "text.primary" : "text.secondary"}
-              >
-                {writing.text ?? NO_TEXT_LABEL}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
+            <CardContent sx={{ py: 1.5 }}>
+              <Typography variant="body2" color="text.secondary">
                 {formatDateTime(writing.createdAt)}
               </Typography>
             </CardContent>
@@ -70,7 +55,7 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
   );
 }
 
-/** 1行ずつ並べる表示（小さい画像・英文・日時） */
+/** 1行ずつ並べる表示（小さい画像と日時） */
 function WritingRows({ writings }: { writings: WritingSummary[] }) {
   return (
     <Paper>
@@ -86,7 +71,7 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
             <Box
               component="img"
               src={writing.imageUrl}
-              alt={writing.text ?? "手書き"}
+              alt="手書き"
               sx={{
                 width: { xs: 96, sm: 160 },
                 flexShrink: 0,
@@ -97,21 +82,7 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
                 borderRadius: 1,
               }}
             />
-            <ListItemText
-              primary={writing.text ?? NO_TEXT_LABEL}
-              secondary={formatDateTime(writing.createdAt)}
-              slotProps={{
-                primary: {
-                  color: writing.text ? "text.primary" : "text.secondary",
-                  sx: {
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                  },
-                },
-              }}
-            />
+            <ListItemText primary={formatDateTime(writing.createdAt)} />
           </ListItemButton>
         ))}
       </List>

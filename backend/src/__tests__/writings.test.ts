@@ -80,7 +80,6 @@ describe("POST /writings", () => {
     const item = mockTable.get(`USER#user-a|WRITING#${writing.id}`);
     expect(item).toMatchObject({
       id: writing.id,
-      text: "The quick brown fox",
       width: 800,
       height: 400,
       strokesKey: `writings/user-a/${writing.id}/strokes.json`,
@@ -93,8 +92,8 @@ describe("POST /writings", () => {
     expect(mockObjects.get(`writings/user-a/${writing.id}/image.png`)!.contentType).toBe("image/png");
   });
 
-  test("英文がなければ DynamoDB に text を置かない", async () => {
-    const writing = await create(tokenA, { text: "" });
+  test("お手本の英文（text）を送っても保存しない", async () => {
+    const writing = await create(tokenA, { text: "The quick brown fox" });
     expect(mockTable.get(`USER#user-a|WRITING#${writing.id}`)).not.toHaveProperty("text");
   });
 
@@ -111,7 +110,7 @@ describe("POST /writings", () => {
   });
 
   test("本文が大きすぎれば 413", async () => {
-    const res = await request("POST", "/writings", tokenA, { text: "a".repeat(9 * 1024 * 1024) });
+    const res = await request("POST", "/writings", tokenA, { image: "a".repeat(9 * 1024 * 1024) });
     expect(res.status).toBe(413);
   });
 
@@ -122,11 +121,11 @@ describe("POST /writings", () => {
 
 describe("GET /writings", () => {
   test("自分の手書きだけを、新しい順に返す", async () => {
-    const first = await create(tokenA, { text: "first" });
+    const first = await create(tokenA);
     // ULID は同じミリ秒の中では順序が決まらないため、時刻をずらす
     await new Promise((resolve) => setTimeout(resolve, 2));
-    const second = await create(tokenA, { text: "second" });
-    await create(tokenB, { text: "other" });
+    const second = await create(tokenA);
+    await create(tokenB);
 
     const res = await request("GET", "/writings", tokenA);
 
@@ -135,7 +134,6 @@ describe("GET /writings", () => {
     expect(writings.map((w: { id: string }) => w.id)).toEqual([second.id, first.id]);
     expect(writings[0]).toEqual({
       id: second.id,
-      text: "second",
       width: 800,
       height: 400,
       createdAt: expect.any(String),
