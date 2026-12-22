@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -9,6 +10,8 @@ import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { ApiError, authApi } from "@/lib/api";
+import { SCRIPT } from "@/lib/washi";
+import Seal from "@/components/Seal";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,12 +36,15 @@ export default function LoginPage() {
 
   return (
     <Container maxWidth="xs" sx={{ py: 8 }}>
-      <Paper sx={{ p: 4 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 1 }}>
-          shakyo
-        </Typography>
+      <Paper variant="outlined" sx={{ p: 4, boxShadow: "0 12px 30px rgba(60, 40, 20, 0.08)" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
+          <Seal size={40} />
+          <Typography component="h1" sx={{ fontFamily: SCRIPT, fontSize: 34, lineHeight: 1 }}>
+            shakyo
+          </Typography>
+        </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          英文を手書きで書き写して残すアプリ
+          英文を、一字ずつ手で書き写す。
         </Typography>
         <Box component="form" onSubmit={handleSubmit} sx={{ display: "grid", gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -65,6 +71,11 @@ export default function LoginPage() {
           </Button>
         </Box>
       </Paper>
+      <Box sx={{ textAlign: "center", mt: 2 }}>
+        <Button component={Link} href="/" color="inherit" size="small" sx={{ color: "text.secondary" }}>
+          トップへ戻る
+        </Button>
+      </Box>
     </Container>
   );
 }

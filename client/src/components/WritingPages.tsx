@@ -10,7 +10,7 @@ interface Props {
   pageHeight: number;
 }
 
-/** 保存した筆跡を、ページごとに描き直して見せる（書き込みはできない） */
+/** 保存した筆跡を、ページごとに描き直して見せる（書き込みはできない）。書く画面と同じく4線を引く */
 export default function WritingPages({ strokes, width, height, pageHeight }: Props) {
   const pageCount = Math.max(1, Math.round(height / pageHeight));
   return (
@@ -22,7 +22,7 @@ export default function WritingPages({ strokes, width, height, pageHeight }: Pro
           pageIndex={pageIndex}
           width={width}
           pageHeight={pageHeight}
-          guides={false}
+          guides
         />
       ))}
     </Box>

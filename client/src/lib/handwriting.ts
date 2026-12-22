@@ -1,3 +1,5 @@
+import { KINARI } from "./washi";
+
 /**
  * 筆跡の1点。x・y は全ページを縦につなげた座標（px。2ページ目の y は PAGE_HEIGHT から始まる）、
  * t は書き始めからの経過ミリ秒、p は筆圧（0〜1）
@@ -47,8 +49,9 @@ export const PAGE_HEIGHT = 1680;
 /** ページ数の上限（backend の MAX_PAGES と同じ） */
 export const MAX_PAGES = 20;
 
-const PAPER_COLOR = "#ffffff";
-const GUIDE_COLOR = "#c5cae9";
+/** 紙は生成り、4線は朱（4線は画面に見せるだけで、保存する PNG には入れない） */
+const PAPER_COLOR = KINARI;
+const GUIDE_COLOR = "rgba(184, 64, 47, 0.3)";
 /** 英語のノートの4線の、1段の高さ */
 const GUIDE_ROW_HEIGHT = 120;
 

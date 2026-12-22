@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type PointerEventHandler } from "react";
 import Box from "@mui/material/Box";
 import { renderPage, type Stroke } from "@/lib/handwriting";
+import { KINARI } from "@/lib/washi";
 
 interface Props {
   strokes: Stroke[];
@@ -86,10 +87,11 @@ export default function PageCanvas({
         position: "relative",
         width: "100%",
         aspectRatio: `${width} / ${pageHeight}`,
-        bgcolor: "#ffffff",
+        bgcolor: KINARI,
         border: 1,
         borderColor: "divider",
-        borderRadius: 2,
+        borderRadius: 0.5,
+        boxShadow: "0 8px 24px rgba(60, 40, 20, 0.06)",
         overflow: "hidden",
       }}
     >

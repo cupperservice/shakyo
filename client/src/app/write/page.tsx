@@ -87,8 +87,16 @@ function WriteForm() {
       />
       {/* 長く書いてスクロールしても、ボタンに手が届くよう上に留める */}
       <Paper
-        elevation={2}
-        sx={{ position: "sticky", top: 0, zIndex: 1, p: 1, display: "grid", gap: 1 }}
+        variant="outlined"
+        sx={{
+          position: "sticky",
+          top: 0,
+          zIndex: 1,
+          p: 1,
+          display: "grid",
+          gap: 1,
+          boxShadow: "0 6px 16px rgba(40, 25, 10, 0.08)",
+        }}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <Button

@@ -6,22 +6,10 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import { keyframes } from "@mui/material/styles";
 import { tokenManager } from "@/lib/api";
+import { INK, INK_SOFT, MINCHO, RULE, SCRIPT, VERMILION, WASHI, WASHI_TEXTURE } from "@/lib/washi";
 
 // トップページは画面の色（ライト・ダーク）に関わらず、和紙と墨の色で見せる
-const PAPER = "#f3ecdd";
-const INK = "#2b2621";
-const INK_SOFT = "#6b6258";
-const VERMILION = "#b8402f";
-const RULE = "rgba(184, 64, 47, 0.28)";
-
-const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif';
-// iPad・Mac にある筆記体。ない環境では cursive に任せる
-const SCRIPT = '"Snell Roundhand", "Apple Chancery", "Segoe Script", cursive';
-
-// 和紙の繊維のようなざらつき（SVG のノイズを背景に敷く）
-const WASHI_TEXTURE = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0.45  0 0 0 0 0.38  0 0 0 0 0.28  0 0 0 0.10 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>'
-)}")`;
+const PAPER = WASHI;
 
 // 書き写していく英文（行ごとに、左から右へ筆で書かれていくように見せる）
 const LINES = [

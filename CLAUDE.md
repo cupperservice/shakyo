@@ -162,13 +162,15 @@ client/src/
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
 │   ├── WritingPages.tsx        # 保存した筆跡を全ページ描き直して見せる（詳細画面）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
-│   └── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
-├── context/ColorModeContext.tsx # ライト/ダークモード（kakeibon と同じ）
+│   ├── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
+│   └── Seal.tsx                # ロゴの朱印「写」
+├── context/ColorModeContext.tsx # テーマ（ライトは和紙と墨、ダークは墨の地に生成りの文字）
 └── lib/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）
     ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
+    ├── washi.ts                # 和紙と墨のスタイルの色・字体・和紙のざらつき
     └── use-require-auth.ts     # ログインしていなければ /login へ移す
 ```

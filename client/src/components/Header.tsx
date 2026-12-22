@@ -7,11 +7,12 @@ import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import { useColorMode } from "@/context/ColorModeContext";
 import { authApi } from "@/lib/api";
+import { SCRIPT } from "@/lib/washi";
+import Seal from "./Seal";
 
 export default function Header() {
   const router = useRouter();
@@ -25,14 +26,18 @@ export default function Header() {
   return (
     <AppBar position="static" elevation={0}>
       <Toolbar>
-        <Typography
-          variant="h6"
+        {/* ロゴ：朱印の「写」と筆記体の shakyo */}
+        <Box
           component={Link}
           href="/writings"
-          sx={{ color: "inherit", textDecoration: "none", fontWeight: 700 }}
+          aria-label="shakyo"
+          sx={{ display: "flex", alignItems: "center", gap: 1.25, color: "inherit", textDecoration: "none" }}
         >
-          shakyo
-        </Typography>
+          <Seal size={32} />
+          <Box component="span" sx={{ fontFamily: SCRIPT, fontSize: 26, lineHeight: 1 }}>
+            shakyo
+          </Box>
+        </Box>
         <Box sx={{ flexGrow: 1, display: "flex", gap: 1, ml: 3 }}>
           <Button color="inherit" component={Link} href="/writings">
             一覧

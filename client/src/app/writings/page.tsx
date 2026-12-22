@@ -23,13 +23,14 @@ import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi, type WritingSummary } from "@/lib/api";
 import { displayTitle, formatDateTime } from "@/lib/format";
 import { useListView, type ListView } from "@/lib/list-view";
+import { KINARI } from "@/lib/washi";
 
 // 画像は1ページ目（縦長）なので、書き始めの上の方を横長の枠で見せる
 const THUMBNAIL_SX = {
   aspectRatio: "2 / 1",
   objectFit: "cover",
   objectPosition: "top",
-  bgcolor: "#ffffff",
+  bgcolor: KINARI,
 } as const;
 
 /** カードを並べる表示 */
@@ -49,7 +50,7 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
               component="img"
               image={writing.imageUrl}
               alt={displayTitle(writing.title)}
-              sx={THUMBNAIL_SX}
+              sx={{ ...THUMBNAIL_SX, borderBottom: 1, borderColor: "divider" }}
             />
             <CardContent sx={{ py: 1.5 }}>
               <Typography
@@ -74,7 +75,7 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
 /** 1行ずつ並べる表示（小さい画像・タイトル・日時） */
 function WritingRows({ writings }: { writings: WritingSummary[] }) {
   return (
-    <Paper>
+    <Paper variant="outlined">
       <List disablePadding>
         {writings.map((writing, index) => (
           <ListItemButton
