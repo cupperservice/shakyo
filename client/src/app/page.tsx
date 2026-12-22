@@ -147,7 +147,7 @@ export default function HomePage() {
           </ToggleButton>
         </ToggleButtonGroup>
         <Button variant="contained" component={Link} href="/write" startIcon={<EditIcon />}>
-          書く
+          新規作成
         </Button>
       </Box>
       <WritingList view={view} />
