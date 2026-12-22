@@ -1,0 +1,207 @@
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { issueToken, useTestKeys } from "./helpers/tokens.js";
+import { validWritingBody } from "./helpers/fixtures.js";
+
+// ---------------------------------------------------------------------------
+// インメモリの DynamoDB と S3
+// ---------------------------------------------------------------------------
+const mockTable = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+const mockObjects = vi.hoisted(() => new Map<string, { data: Uint8Array; contentType: string }>());
+
+vi.mock("../services/dynamo.js", () => ({
+  TABLE_NAME: "shakyo-test",
+  getItem: vi.fn(async (pk: string, sk: string) => mockTable.get(`${pk}|${sk}`) ?? null),
+  putItem: vi.fn(async (item: Record<string, unknown>) => {
+    mockTable.set(`${item.PK}|${item.SK}`, item);
+  }),
+  deleteItem: vi.fn(async (pk: string, sk: string) => {
+    mockTable.delete(`${pk}|${sk}`);
+  }),
+  query: vi.fn(async (pk: string, skPrefix?: string) =>
+    [...mockTable.values()].filter(
+      (item) => item.PK === pk && (!skPrefix || String(item.SK).startsWith(skPrefix))
+    )
+  ),
+  checkDynamoDB: vi.fn(async () => {}),
+}));
+
+vi.mock("../services/s3.js", () => ({
+  DATA_BUCKET: "data-bucket",
+  putObjectBinary: vi.fn(async (_bucket: string, key: string, data: Uint8Array, contentType: string) => {
+    mockObjects.set(key, { data, contentType });
+  }),
+  getObjectBinary: vi.fn(async (_bucket: string, key: string) => mockObjects.get(key) ?? null),
+  deleteObjects: vi.fn(async (_bucket: string, keys: string[]) => {
+    for (const key of keys) mockObjects.delete(key);
+  }),
+  getPresignedUrl: vi.fn(async (_bucket: string, key: string) => `https://s3.test/${key}`),
+}));
+
+import app from "../app.js";
+
+let tokenA: string;
+let tokenB: string;
+
+function request(method: string, path: string, token: string | null, body?: unknown) {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return app.request(path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+async function create(token: string, overrides: Record<string, unknown> = {}) {
+  const res = await request("POST", "/writings", token, validWritingBody(overrides));
+  expect(res.status).toBe(201);
+  return (await res.json()).writing as { id: string; imageUrl: string };
+}
+
+beforeAll(async () => {
+  await useTestKeys();
+  tokenA = await issueToken({ sub: "user-a" });
+  tokenB = await issueToken({ sub: "user-b" });
+});
+
+beforeEach(() => {
+  mockTable.clear();
+  mockObjects.clear();
+});
+
+describe("POST /writings", () => {
+  test("筆跡と画像を S3 に、一覧の情報を DynamoDB に置く", async () => {
+    const writing = await create(tokenA);
+
+    expect(writing.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(writing.imageUrl).toBe(`https://s3.test/writings/user-a/${writing.id}/image.png`);
+
+    const item = mockTable.get(`USER#user-a|WRITING#${writing.id}`);
+    expect(item).toMatchObject({
+      id: writing.id,
+      text: "The quick brown fox",
+      width: 800,
+      height: 400,
+      strokesKey: `writings/user-a/${writing.id}/strokes.json`,
+      imageKey: `writings/user-a/${writing.id}/image.png`,
+    });
+
+    const strokes = mockObjects.get(`writings/user-a/${writing.id}/strokes.json`)!;
+    expect(strokes.contentType).toBe("application/json");
+    expect(JSON.parse(new TextDecoder().decode(strokes.data))).toEqual(validWritingBody().strokes);
+    expect(mockObjects.get(`writings/user-a/${writing.id}/image.png`)!.contentType).toBe("image/png");
+  });
+
+  test("英文がなければ DynamoDB に text を置かない", async () => {
+    const writing = await create(tokenA, { text: "" });
+    expect(mockTable.get(`USER#user-a|WRITING#${writing.id}`)).not.toHaveProperty("text");
+  });
+
+  test("入力がおかしければ 400 で、何も保存しない", async () => {
+    const res = await request("POST", "/writings", tokenA, validWritingBody({ strokes: [] }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "何も書かれていません" });
+    expect(mockTable.size).toBe(0);
+    expect(mockObjects.size).toBe(0);
+  });
+
+  test("JSON でなければ 400", async () => {
+    expect((await request("POST", "/writings", tokenA, "not json")).status).toBe(400);
+  });
+
+  test("本文が大きすぎれば 413", async () => {
+    const res = await request("POST", "/writings", tokenA, { text: "a".repeat(9 * 1024 * 1024) });
+    expect(res.status).toBe(413);
+  });
+
+  test("トークンがなければ 401", async () => {
+    expect((await request("POST", "/writings", null, validWritingBody())).status).toBe(401);
+  });
+});
+
+describe("GET /writings", () => {
+  test("自分の手書きだけを、新しい順に返す", async () => {
+    const first = await create(tokenA, { text: "first" });
+    // ULID は同じミリ秒の中では順序が決まらないため、時刻をずらす
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const second = await create(tokenA, { text: "second" });
+    await create(tokenB, { text: "other" });
+
+    const res = await request("GET", "/writings", tokenA);
+
+    expect(res.status).toBe(200);
+    const { writings } = await res.json();
+    expect(writings.map((w: { id: string }) => w.id)).toEqual([second.id, first.id]);
+    expect(writings[0]).toEqual({
+      id: second.id,
+      text: "second",
+      width: 800,
+      height: 400,
+      createdAt: expect.any(String),
+      imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
+    });
+  });
+
+  test("1件もなければ空の配列", async () => {
+    const res = await request("GET", "/writings", tokenA);
+    expect(await res.json()).toEqual({ writings: [] });
+  });
+
+  test("トークンがなければ 401", async () => {
+    expect((await request("GET", "/writings", null)).status).toBe(401);
+  });
+});
+
+describe("GET /writings/:id", () => {
+  test("筆跡を付けて返す", async () => {
+    const created = await create(tokenA);
+
+    const res = await request("GET", `/writings/${created.id}`, tokenA);
+
+    expect(res.status).toBe(200);
+    const { writing } = await res.json();
+    expect(writing.id).toBe(created.id);
+    expect(writing.strokes).toEqual(validWritingBody().strokes);
+  });
+
+  test("ほかの利用者の手書きは 404", async () => {
+    const created = await create(tokenA);
+    expect((await request("GET", `/writings/${created.id}`, tokenB)).status).toBe(404);
+  });
+
+  test("ない ID や、ID の形がおかしければ 404", async () => {
+    expect((await request("GET", "/writings/01JFZ8Y8Q2C3D4E5F6G7H8J9K0", tokenA)).status).toBe(404);
+    expect((await request("GET", "/writings/abc", tokenA)).status).toBe(404);
+  });
+});
+
+describe("DELETE /writings/:id", () => {
+  test("DynamoDB と S3 の両方から消す", async () => {
+    const created = await create(tokenA);
+
+    const res = await request("DELETE", `/writings/${created.id}`, tokenA);
+
+    expect(res.status).toBe(204);
+    expect(mockTable.size).toBe(0);
+    expect(mockObjects.size).toBe(0);
+  });
+
+  test("ほかの利用者の手書きは消せない（404）", async () => {
+    const created = await create(tokenA);
+
+    expect((await request("DELETE", `/writings/${created.id}`, tokenB)).status).toBe(404);
+    expect(mockTable.size).toBe(1);
+    expect(mockObjects.size).toBe(2);
+  });
+
+  test("ない ID は 404", async () => {
+    expect((await request("DELETE", "/writings/01JFZ8Y8Q2C3D4E5F6G7H8J9K0", tokenA)).status).toBe(404);
+  });
+});
+
+describe("GET /health", () => {
+  test("認証なしで 200", async () => {
+    expect((await app.request("/health")).status).toBe(200);
+  });
+});

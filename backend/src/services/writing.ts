@@ -1,0 +1,87 @@
+import { ulid } from "ulid";
+import type { WritingInput } from "../config/writing-validation.js";
+import type { Stroke, WritingDetail, WritingItem, WritingSummary } from "../types/index.js";
+import { deleteItem, getItem, putItem, query } from "./dynamo.js";
+import { DATA_BUCKET, deleteObjects, getObjectBinary, getPresignedUrl, putObjectBinary } from "./s3.js";
+
+const SK_PREFIX = "WRITING#";
+
+function userPk(userId: string): string {
+  return `USER#${userId}`;
+}
+
+function writingSk(id: string): string {
+  return `${SK_PREFIX}${id}`;
+}
+
+async function toSummary(item: WritingItem): Promise<WritingSummary> {
+  return {
+    id: item.id,
+    text: item.text ?? null,
+    width: item.width,
+    height: item.height,
+    createdAt: item.createdAt,
+    imageUrl: await getPresignedUrl(DATA_BUCKET, item.imageKey),
+  };
+}
+
+/**
+ * 手書きを保存する。筆跡は大きくなりうるので（DynamoDB のアイテムは 400KB まで）S3 に置き、
+ * DynamoDB には一覧に要る情報と S3 のキーだけを置く。
+ */
+export async function createWriting(userId: string, input: WritingInput): Promise<WritingSummary> {
+  const id = ulid();
+  const prefix = `writings/${userId}/${id}`;
+  const strokesKey = `${prefix}/strokes.json`;
+  const imageKey = `${prefix}/image.png`;
+
+  // S3 を先に書く。DynamoDB に書けなかったときに残るのは、一覧に出ないファイルだけになる
+  await putObjectBinary(
+    DATA_BUCKET,
+    strokesKey,
+    new TextEncoder().encode(JSON.stringify(input.strokes)),
+    "application/json"
+  );
+  await putObjectBinary(DATA_BUCKET, imageKey, input.image, "image/png");
+
+  const item: WritingItem = {
+    PK: userPk(userId),
+    SK: writingSk(id),
+    id,
+    ...(input.text ? { text: input.text } : {}),
+    width: input.width,
+    height: input.height,
+    createdAt: new Date().toISOString(),
+    strokesKey,
+    imageKey,
+  };
+  await putItem({ ...item });
+  return toSummary(item);
+}
+
+/** 自分の手書きの一覧（新しい順） */
+export async function listWritings(userId: string): Promise<WritingSummary[]> {
+  const items = await query<WritingItem>(userPk(userId), SK_PREFIX);
+  // ULID は時刻順に並ぶので、SK の降順が新しい順になる
+  items.sort((a, b) => (a.SK < b.SK ? 1 : a.SK > b.SK ? -1 : 0));
+  return Promise.all(items.map(toSummary));
+}
+
+/** 自分の手書き1件。ほかの利用者のものや、ないものは null */
+export async function getWriting(userId: string, id: string): Promise<WritingDetail | null> {
+  const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
+  if (!item) return null;
+  const object = await getObjectBinary(DATA_BUCKET, item.strokesKey);
+  const strokes: Stroke[] = object ? JSON.parse(new TextDecoder().decode(object.data)) : [];
+  return { ...(await toSummary(item)), strokes };
+}
+
+/** 自分の手書き1件を消す。なければ false */
+export async function deleteWriting(userId: string, id: string): Promise<boolean> {
+  const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
+  if (!item) return false;
+  // DynamoDB を先に消す。S3 を消せなかったときに残るのは、一覧に出ないファイルだけになる
+  await deleteItem(item.PK, item.SK);
+  await deleteObjects(DATA_BUCKET, [item.strokesKey, item.imageKey]);
+  return true;
+}

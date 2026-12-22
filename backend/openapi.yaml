@@ -1,0 +1,423 @@
+openapi: 3.1.0
+info:
+  title: shakyo API
+  version: 1.0.0
+  description: |
+    英文を手書きで書き写し、保存するアプリ shakyo のバックエンド API。
+    ブラウザからはクライアント（Next.js）の `/api/*` を通して呼ぶ。
+    ログインは kappaas-auth で行い、アクセストークン（`aud` が `shakyo`、`user` ロールを持つもの）を Bearer で送る。
+    エラーは `{ "error": "<メッセージ>" }` の形で返す。
+
+servers:
+  - url: http://localhost:8080
+
+tags:
+  - name: auth
+    description: ログイン（kappaas-auth を呼ぶ）
+  - name: writings
+    description: 手書き
+  - name: health
+    description: ヘルスチェック
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: ログイン
+      description: |
+        kappaas-auth に `service: shakyo` を付けてログインし、トークンを返す。
+        shakyo の `user` ロール（Cognito のグループ `shakyo:user`）がない利用者は 403 になる。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: ログイン成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: アクセストークンの更新
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: ログアウト
+      description: リフレッシュトークンを無効にする。アクセストークンはクライアントで捨てる。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: ログアウト成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /writings:
+    get:
+      tags: [writings]
+      summary: 自分の手書きの一覧
+      description: 新しい順に返す。画像は15分有効のプリサインド URL。
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [writings]
+                properties:
+                  writings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WritingSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [writings]
+      summary: 手書きを保存する
+      description: 本文は 8MB まで。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWritingRequest'
+      responses:
+        '201':
+          description: 保存した
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [writing]
+                properties:
+                  writing:
+                    $ref: '#/components/schemas/WritingSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+
+  /writings/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 手書きの ID（ULID）
+        schema:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    get:
+      tags: [writings]
+      summary: 自分の手書き1件（筆跡つき）
+      responses:
+        '200':
+          description: 1件
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [writing]
+                properties:
+                  writing:
+                    $ref: '#/components/schemas/WritingDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [writings]
+      summary: 自分の手書き1件を消す
+      responses:
+        '204':
+          description: 消した
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /health:
+    get:
+      tags: [health]
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: 動いている
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /readyz:
+    get:
+      tags: [health]
+      summary: Readiness probe（DynamoDB に接続できるか）
+      security: []
+      responses:
+        '200':
+          description: 使える
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: DynamoDB に接続できない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: kappaas-auth が発行したアクセストークン（`aud` が `shakyo`）
+
+  responses:
+    BadRequest:
+      description: 入力が正しくない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 認証されていない（トークンがない・無効、メールアドレスかパスワードが違う）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: shakyo の user ロールがない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 見つからない（ほかの利用者のものも含む）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLarge:
+      description: 本文が大きすぎる
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: 試行回数が多すぎる（kappaas-auth のレート制限）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: kappaas-auth に接続できない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          examples: ['見つかりません']
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        reason:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          maxLength: 256
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          description: ログインで受け取ったリフレッシュトークン
+
+    TokenResponse:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: アクセストークンの有効期間（秒）
+          examples: [900]
+
+    Point:
+      type: object
+      required: [x, y, t, p]
+      properties:
+        x:
+          type: number
+          description: canvas 上の x 座標（px）
+        y:
+          type: number
+          description: canvas 上の y 座標（px）
+        t:
+          type: number
+          minimum: 0
+          description: 書き始めからの経過ミリ秒
+        p:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 筆圧
+
+    Stroke:
+      type: array
+      description: 1画（ペンを下ろしてから上げるまで）
+      minItems: 1
+      items:
+        $ref: '#/components/schemas/Point'
+
+    CreateWritingRequest:
+      type: object
+      required: [width, height, strokes, image]
+      properties:
+        text:
+          type: [string, 'null']
+          maxLength: 2000
+          description: お手本の英文（任意）。前後の空白は取り、空なら保存しない
+        width:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          description: canvas の幅（px）
+        height:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          description: canvas の高さ（px）
+        strokes:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          description: 筆跡。点は全部で 100,000 個まで
+          items:
+            $ref: '#/components/schemas/Stroke'
+        image:
+          type: string
+          description: PNG の base64（`data:image/png;base64,` で始まる data URL でもよい）。3MB まで
+
+    WritingSummary:
+      type: object
+      required: [id, text, width, height, createdAt, imageUrl]
+      properties:
+        id:
+          type: string
+          description: ULID
+        text:
+          type: [string, 'null']
+        width:
+          type: integer
+        height:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        imageUrl:
+          type: string
+          description: 画像のプリサインド URL（15分有効）
+
+    WritingDetail:
+      allOf:
+        - $ref: '#/components/schemas/WritingSummary'
+        - type: object
+          required: [strokes]
+          properties:
+            strokes:
+              type: array
+              items:
+                $ref: '#/components/schemas/Stroke'
