@@ -15,7 +15,8 @@
 | `id` | S | 手書きの ID（ULID） |
 | `title` | S | タイトル。タイトルを入れられるようにする前に保存したものにはない |
 | `width` | N | canvas の幅（px） |
-| `height` | N | canvas の高さ（px） |
+| `height` | N | 全ページを合わせた高さ（px。`pageHeight` の倍数） |
+| `pageHeight` | N | 1ページの高さ（px）。ページを分ける前に保存したものにはなく、全体で1ページ（`height` と同じ）として扱う |
 | `createdAt` | S | 保存した日時（ISO 8601） |
 | `strokesKey` | S | 筆跡の S3 のキー |
 | `imageKey` | S | 画像の S3 のキー |
@@ -29,6 +30,6 @@
 | キー | 内容 |
 | --- | --- |
 | `writings/{userId}/{id}/strokes.json` | 筆跡（`{ x, y, t, p }` の配列の配列） |
-| `writings/{userId}/{id}/image.png` | 画像。ブラウザにはプリサインド URL（15分）で見せる |
+| `writings/{userId}/{id}/image.png` | 1ページ目の画像（幅 × `pageHeight`）。一覧のサムネイルに使う。ブラウザにはプリサインド URL（15分）で見せる |
 
 保存は S3 → DynamoDB、削除は DynamoDB → S3 の順にする。途中で失敗しても、残るのは一覧に出ない S3 のファイルだけになる。

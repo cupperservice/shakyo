@@ -24,6 +24,14 @@ import { ApiError, writingsApi, type WritingSummary } from "@/lib/api";
 import { displayTitle, formatDateTime } from "@/lib/format";
 import { useListView, type ListView } from "@/lib/list-view";
 
+// 画像は1ページ目（縦長）なので、書き始めの上の方を横長の枠で見せる
+const THUMBNAIL_SX = {
+  aspectRatio: "2 / 1",
+  objectFit: "cover",
+  objectPosition: "top",
+  bgcolor: "#ffffff",
+} as const;
+
 /** カードを並べる表示 */
 function WritingCards({ writings }: { writings: WritingSummary[] }) {
   return (
@@ -41,7 +49,7 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
               component="img"
               image={writing.imageUrl}
               alt={displayTitle(writing.title)}
-              sx={{ aspectRatio: `${writing.width} / ${writing.height}`, bgcolor: "#ffffff" }}
+              sx={THUMBNAIL_SX}
             />
             <CardContent sx={{ py: 1.5 }}>
               <Typography
@@ -81,10 +89,9 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
               src={writing.imageUrl}
               alt={displayTitle(writing.title)}
               sx={{
+                ...THUMBNAIL_SX,
                 width: { xs: 96, sm: 160 },
                 flexShrink: 0,
-                aspectRatio: `${writing.width} / ${writing.height}`,
-                bgcolor: "#ffffff",
                 border: 1,
                 borderColor: "divider",
                 borderRadius: 1,

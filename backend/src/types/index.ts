@@ -18,6 +18,8 @@ export interface WritingItem {
   title?: string;
   width: number;
   height: number;
+  /** 1ページの高さ。ページを分ける前に保存したもの（1ページだけ）にはない */
+  pageHeight?: number;
   createdAt: string;
   strokesKey: string;
   imageKey: string;
@@ -29,7 +31,10 @@ export interface WritingSummary {
   /** タイトル。タイトルを入れる前に保存したものは null */
   title: string | null;
   width: number;
+  /** 全ページを合わせた高さ */
   height: number;
+  /** 1ページの高さ。画像は1ページ目（width × pageHeight） */
+  pageHeight: number;
   createdAt: string;
   imageUrl: string;
 }

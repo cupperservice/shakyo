@@ -20,6 +20,8 @@ async function toSummary(item: WritingItem): Promise<WritingSummary> {
     title: item.title ?? null,
     width: item.width,
     height: item.height,
+    // ページを分ける前に保存したものは、全体で1ページ
+    pageHeight: item.pageHeight ?? item.height,
     createdAt: item.createdAt,
     imageUrl: await getPresignedUrl(DATA_BUCKET, item.imageKey),
   };
@@ -51,6 +53,7 @@ export async function createWriting(userId: string, input: WritingInput): Promis
     title: input.title,
     width: input.width,
     height: input.height,
+    pageHeight: input.pageHeight,
     createdAt: new Date().toISOString(),
     strokesKey,
     imageKey,

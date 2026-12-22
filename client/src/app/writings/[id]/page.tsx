@@ -11,11 +11,11 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
-import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PageLayout from "@/components/PageLayout";
+import WritingPages from "@/components/WritingPages";
 import { ApiError, writingsApi, type WritingDetail } from "@/lib/api";
 import { displayTitle, formatDateTime } from "@/lib/format";
 
@@ -67,20 +67,12 @@ function WritingView({ id }: { id: string }) {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {formatDateTime(writing.createdAt)}
       </Typography>
-      <Paper sx={{ p: { xs: 1, sm: 2 } }}>
-        <Box
-          component="img"
-          src={writing.imageUrl}
-          alt={displayTitle(writing.title)}
-          sx={{
-            display: "block",
-            width: "100%",
-            aspectRatio: `${writing.width} / ${writing.height}`,
-            bgcolor: "#ffffff",
-            borderRadius: 2,
-          }}
-        />
-      </Paper>
+      <WritingPages
+        strokes={writing.strokes}
+        width={writing.width}
+        height={writing.height}
+        pageHeight={writing.pageHeight}
+      />
       <Box sx={{ display: "flex" }}>
         <Box sx={{ flexGrow: 1 }} />
         <Button

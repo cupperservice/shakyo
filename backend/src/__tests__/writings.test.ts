@@ -83,6 +83,7 @@ describe("POST /writings", () => {
       title: "練習 1",
       width: 800,
       height: 400,
+      pageHeight: 400,
       strokesKey: `writings/user-a/${writing.id}/strokes.json`,
       imageKey: `writings/user-a/${writing.id}/image.png`,
     });
@@ -119,7 +120,7 @@ describe("POST /writings", () => {
   });
 
   test("本文が大きすぎれば 413", async () => {
-    const res = await request("POST", "/writings", tokenA, { image: "a".repeat(9 * 1024 * 1024) });
+    const res = await request("POST", "/writings", tokenA, { image: "a".repeat(21 * 1024 * 1024) });
     expect(res.status).toBe(413);
   });
 
@@ -146,6 +147,7 @@ describe("GET /writings", () => {
       title: "2つめ",
       width: 800,
       height: 400,
+      pageHeight: 400,
       createdAt: expect.any(String),
       imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
     });
@@ -167,6 +169,16 @@ describe("GET /writings", () => {
 
     expect(writings).toHaveLength(1);
     expect(writings[0].title).toBeNull();
+    // ページを分ける前に保存したもの（pageHeight がない）は、全体で1ページとして返す
+    expect(writings[0].pageHeight).toBe(400);
+  });
+
+  test("複数ページのものは、全体の高さと1ページの高さを返す", async () => {
+    const created = await create(tokenA, { height: 1200, pageHeight: 400 });
+
+    const { writings } = await (await request("GET", "/writings", tokenA)).json();
+
+    expect(writings[0]).toMatchObject({ id: created.id, height: 1200, pageHeight: 400 });
   });
 
   test("1件もなければ空の配列", async () => {

@@ -7,6 +7,7 @@ export function validWritingBody(overrides: Record<string, unknown> = {}): Recor
     title: "練習 1",
     width: 800,
     height: 400,
+    pageHeight: 400,
     strokes: [
       [
         { x: 10, y: 20, t: 0, p: 0.5 },

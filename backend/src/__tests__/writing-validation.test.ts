@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_CANVAS_SIZE,
   MAX_IMAGE_BYTES,
+  MAX_PAGES,
   MAX_STROKES,
   MAX_TITLE_LENGTH,
   MAX_TOTAL_POINTS,
@@ -65,6 +66,32 @@ describe("validateWritingInput", () => {
     }
     expectError(validWritingBody({ height: 0 }));
     expect(validateWritingInput(validWritingBody({ width: MAX_CANVAS_SIZE })).ok).toBe(true);
+  });
+
+  test("1ページの高さは1以上の整数で、上限まで", () => {
+    for (const pageHeight of [0, -1, 1.5, "400", MAX_CANVAS_SIZE + 1, undefined]) {
+      expectError(validWritingBody({ pageHeight }));
+    }
+    const result = validateWritingInput(
+      validWritingBody({ pageHeight: MAX_CANVAS_SIZE, height: MAX_CANVAS_SIZE })
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  test("高さは1ページの高さの倍数で、ページ数を受け取れる", () => {
+    const result = validateWritingInput(validWritingBody({ pageHeight: 400, height: 1200 }));
+    expect(result.ok && result.value).toMatchObject({ height: 1200, pageHeight: 400 });
+    expectError(validWritingBody({ pageHeight: 400, height: 1000 }));
+    expectError(validWritingBody({ pageHeight: 400, height: 1.5 }));
+  });
+
+  test("ページは上限まで", () => {
+    expect(
+      validateWritingInput(validWritingBody({ pageHeight: 100, height: 100 * MAX_PAGES })).ok
+    ).toBe(true);
+    expect(expectError(validWritingBody({ pageHeight: 100, height: 100 * (MAX_PAGES + 1) }))).toBe(
+      `ページは${MAX_PAGES}ページまでにしてください`
+    );
   });
 
   test("何も書かれていなければ断る", () => {

@@ -154,13 +154,15 @@ client/src/
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）
 ├── components/
-│   ├── HandwritingCanvas.tsx   # 手書きの canvas（Pointer Events、筆圧、パームリジェクション）
+│   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き、指はスクロール）
+│   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
+│   ├── WritingPages.tsx        # 保存した筆跡を全ページ描き直して見せる（詳細画面）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
 │   └── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
 ├── context/ColorModeContext.tsx # ライト/ダークモード（kakeibon と同じ）
 └── lib/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）
-    ├── handwriting.ts          # 筆跡の型、canvas への描画、PNG の作成
+    ├── handwriting.ts          # 筆跡の型、ページの大きさ、ページの描画、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
     └── use-require-auth.ts     # ログインしていなければ /login へ移す

@@ -138,7 +138,10 @@ export interface WritingSummary {
   /** タイトル。タイトルを入れる前に保存したものは null */
   title: string | null;
   width: number;
+  /** 全ページを合わせた高さ */
   height: number;
+  /** 1ページの高さ。画像（imageUrl）は1ページ目 */
+  pageHeight: number;
   createdAt: string;
   imageUrl: string;
 }
@@ -151,6 +154,7 @@ export interface CreateWritingInput {
   title: string;
   width: number;
   height: number;
+  pageHeight: number;
   strokes: Stroke[];
   image: string;
 }

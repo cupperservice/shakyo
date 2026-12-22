@@ -1,12 +1,15 @@
 import type { Point, Stroke } from "../types/index.js";
 
 export const MAX_TITLE_LENGTH = 100;
+/** 幅と1ページの高さの上限（px） */
 export const MAX_CANVAS_SIZE = 4096;
-export const MAX_STROKES = 2000;
-export const MAX_TOTAL_POINTS = 100_000;
+/** ページ数の上限（client は書くと自動でページを足す） */
+export const MAX_PAGES = 20;
+export const MAX_STROKES = 20_000;
+export const MAX_TOTAL_POINTS = 300_000;
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
-/** POST /writings の本文の上限（画像の base64 と筆跡の JSON が入る） */
-export const MAX_WRITING_BODY_BYTES = 8 * 1024 * 1024;
+/** POST /writings の本文の上限（画像の base64 と、最大 20 ページ分の筆跡の JSON が入る） */
+export const MAX_WRITING_BODY_BYTES = 20 * 1024 * 1024;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const DATA_URL_PREFIX = "data:image/png;base64,";
@@ -17,7 +20,10 @@ const WRITING_ID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 export interface WritingInput {
   title: string;
   width: number;
+  /** 全ページを合わせた高さ（pageHeight の倍数） */
   height: number;
+  /** 1ページの高さ。画像は1ページ目だけを描いたもの */
+  pageHeight: number;
   strokes: Stroke[];
   image: Uint8Array;
 }
@@ -91,7 +97,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "リクエストの形式が正しくありません" };
   }
-  const { title, width, height, strokes, image } = body as Record<string, unknown>;
+  const { title, width, height, pageHeight, strokes, image } = body as Record<string, unknown>;
 
   if (typeof title !== "string" || !title.trim()) {
     return { ok: false, error: "タイトルを入力してください" };
@@ -101,8 +107,15 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
     return { ok: false, error: `タイトルは${MAX_TITLE_LENGTH}文字以内にしてください` };
   }
 
-  if (!isCanvasSize(width) || !isCanvasSize(height)) {
+  if (!isCanvasSize(width) || !isCanvasSize(pageHeight) || !Number.isInteger(height)) {
     return { ok: false, error: "大きさが正しくありません" };
+  }
+  const pages = (height as number) / pageHeight;
+  if (!Number.isInteger(pages) || pages < 1) {
+    return { ok: false, error: "大きさが正しくありません" };
+  }
+  if (pages > MAX_PAGES) {
+    return { ok: false, error: `ページは${MAX_PAGES}ページまでにしてください` };
   }
 
   const parsedStrokes = parseStrokes(strokes);
@@ -116,7 +129,8 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
     value: {
       title: normalizedTitle,
       width,
-      height,
+      height: height as number,
+      pageHeight,
       strokes: parsedStrokes.value,
       image: parsedImage.value,
     },

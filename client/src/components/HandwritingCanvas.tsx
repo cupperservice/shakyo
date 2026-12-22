@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, type PointerEvent } from "react";
 import Box from "@mui/material/Box";
+import PageCanvas from "./PageCanvas";
 import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
+  MAX_PAGES,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
   drawStroke,
-  renderWriting,
+  usedPageCount,
   type Point,
   type Stroke,
 } from "@/lib/handwriting";
@@ -15,80 +17,121 @@ interface Props {
   onChange: (strokes: Stroke[]) => void;
 }
 
-// マウスと指は筆圧が取れない（取れても意味がない）ので、真ん中の値にそろえる
+// マウスは筆圧が取れないので、真ん中の値にそろえる
 const DEFAULT_PRESSURE = 0.5;
+// iPad のペンは1秒に数百点を送ってくる。これより近い点は捨てて、データを小さくする
+const MIN_POINT_DISTANCE = 1.5;
+const MAX_Y = MAX_PAGES * PAGE_HEIGHT;
 
 function round(value: number, digits: number): number {
   const scale = 10 ** digits;
   return Math.round(value * scale) / scale;
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** 表示するページ数。書いた最後のページの下に、空のページを1枚出しておく */
+export function visiblePageCount(strokes: Stroke[]): number {
+  if (strokes.length === 0) return 1;
+  return Math.min(MAX_PAGES, usedPageCount(strokes, PAGE_HEIGHT) + 1);
+}
+
+/** Safari の Touch にだけある touchType（"stylus" なら Apple Pencil） */
+function hasStylus(event: TouchEvent): boolean {
+  return Array.from(event.changedTouches).some(
+    (touch) => (touch as Touch & { touchType?: string }).touchType === "stylus"
+  );
+}
+
 /**
- * 英文を手書きする canvas。ペン・指・マウスで書ける。
+ * 英文を手書きする縦に長い紙。ページを縦に並べ、最後のページに書くと次のページが増える。
+ * Apple Pencil とマウスで書き、指はスクロールに使う。
  * 書いた筆跡は1画ごとに onChange で親に渡す（親が持つ strokes が正）。
  */
 export default function HandwritingCanvas({ strokes, onChange }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const currentStrokeRef = useRef<Stroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
-  // ペンで書いたことがあれば、手のひらが触れても線にならないよう指の入力を無視する
-  const penSeenRef = useRef(false);
 
-  // 筆跡が変わったら（1画書いた・元に戻した・全部消した）描き直す
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = CANVAS_WIDTH * dpr;
-    canvas.height = CANVAS_HEIGHT * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    renderWriting(ctx, strokes, CANVAS_WIDTH, CANVAS_HEIGHT, { guides: true });
     if (strokes.length === 0) startTimeRef.current = null;
   }, [strokes]);
 
-  function toPoint(e: PointerEvent<HTMLCanvasElement> | globalThis.PointerEvent): Point {
-    const canvas = canvasRef.current!;
+  // Safari は Apple Pencil の操作でもスクロールしようとする。
+  // touch-action ではペンと指を分けられないため、ペンのときだけタッチの既定の動きを止める
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const preventStylusScroll = (event: TouchEvent) => {
+      if (hasStylus(event)) event.preventDefault();
+    };
+    const options = { passive: false } as const;
+    container.addEventListener("touchstart", preventStylusScroll, options);
+    container.addEventListener("touchmove", preventStylusScroll, options);
+    return () => {
+      container.removeEventListener("touchstart", preventStylusScroll);
+      container.removeEventListener("touchmove", preventStylusScroll);
+    };
+  }, []);
+
+  function toPoint(
+    canvas: HTMLCanvasElement,
+    pageIndex: number,
+    e: { clientX: number; clientY: number; timeStamp: number; pressure: number; pointerType: string }
+  ): Point {
     const rect = canvas.getBoundingClientRect();
     const startTime = startTimeRef.current ?? e.timeStamp;
+    const localY = ((e.clientY - rect.top) * PAGE_HEIGHT) / rect.height;
     return {
-      x: round(((e.clientX - rect.left) * CANVAS_WIDTH) / rect.width, 1),
-      y: round(((e.clientY - rect.top) * CANVAS_HEIGHT) / rect.height, 1),
+      x: round(clamp(((e.clientX - rect.left) * PAGE_WIDTH) / rect.width, 0, PAGE_WIDTH), 1),
+      y: round(clamp(pageIndex * PAGE_HEIGHT + localY, 0, MAX_Y), 1),
       t: Math.max(0, Math.round(e.timeStamp - startTime)),
       p: e.pointerType === "pen" ? round(e.pressure, 2) : DEFAULT_PRESSURE,
     };
   }
 
-  function handlePointerDown(e: PointerEvent<HTMLCanvasElement>) {
+  /** 書いている最中の線を、そのページの canvas に直接描く（1画書き終えたら全体を描き直す） */
+  function drawLive(canvas: HTMLCanvasElement, pageIndex: number, segment: Stroke) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.save();
+    ctx.translate(0, -pageIndex * PAGE_HEIGHT);
+    drawStroke(ctx, segment);
+    ctx.restore();
+  }
+
+  function handlePointerDown(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
     if (activePointerRef.current !== null) return;
-    if (e.pointerType === "touch" && penSeenRef.current) return;
+    // 指はスクロールに使う
+    if (e.pointerType === "touch") return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.pointerType === "pen") penSeenRef.current = true;
 
     e.currentTarget.setPointerCapture(e.pointerId);
     activePointerRef.current = e.pointerId;
     if (startTimeRef.current === null) startTimeRef.current = e.timeStamp;
 
-    const point = toPoint(e);
+    const point = toPoint(e.currentTarget, pageIndex, e);
     currentStrokeRef.current = [point];
-    const ctx = canvasRef.current?.getContext("2d");
-    if (ctx) drawStroke(ctx, [point]);
+    drawLive(e.currentTarget, pageIndex, [point]);
   }
 
-  function handlePointerMove(e: PointerEvent<HTMLCanvasElement>) {
+  function handlePointerMove(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
     if (e.pointerId !== activePointerRef.current) return;
     const stroke = currentStrokeRef.current;
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!stroke || !ctx) return;
+    if (!stroke) return;
+    const canvas = e.currentTarget;
     // 速く書いたときも線が角張らないよう、間引かれた分の点も拾う
-    const events = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
-    for (const event of events.length > 0 ? events : [e.nativeEvent]) {
-      const point = toPoint(event);
+    const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    const events = coalesced.length > 0 ? coalesced : [e.nativeEvent];
+    for (const event of events) {
+      const point = toPoint(canvas, pageIndex, event);
       const previous = stroke[stroke.length - 1]!;
-      if (point.x === previous.x && point.y === previous.y) continue;
+      if (Math.hypot(point.x - previous.x, point.y - previous.y) < MIN_POINT_DISTANCE) continue;
       stroke.push(point);
-      drawStroke(ctx, [previous, point]);
+      drawLive(canvas, pageIndex, [previous, point]);
     }
   }
 
@@ -100,28 +143,24 @@ export default function HandwritingCanvas({ strokes, onChange }: Props) {
     if (stroke && stroke.length > 0) onChange([...strokes, stroke]);
   }
 
+  const pageCount = visiblePageCount(strokes);
+
   return (
-    <Box
-      component="canvas"
-      ref={canvasRef}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishStroke}
-      onPointerCancel={finishStroke}
-      aria-label="手書きの入力欄"
-      sx={{
-        display: "block",
-        width: "100%",
-        aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}`,
-        // 書いている最中に画面がスクロール・拡大しないようにする
-        touchAction: "none",
-        userSelect: "none",
-        border: 1,
-        borderColor: "divider",
-        borderRadius: 2,
-        cursor: "crosshair",
-        bgcolor: "#ffffff",
-      }}
-    />
+    <Box ref={containerRef} sx={{ display: "grid", gap: 2 }}>
+      {Array.from({ length: pageCount }, (_, pageIndex) => (
+        <PageCanvas
+          key={pageIndex}
+          strokes={strokes}
+          pageIndex={pageIndex}
+          width={PAGE_WIDTH}
+          pageHeight={PAGE_HEIGHT}
+          guides
+          interactive
+          onPointerDown={(e) => handlePointerDown(pageIndex, e)}
+          onPointerMove={(e) => handlePointerMove(pageIndex, e)}
+          onPointerUp={finishStroke}
+        />
+      ))}
+    </Box>
   );
 }

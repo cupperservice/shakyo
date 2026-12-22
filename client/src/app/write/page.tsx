@@ -6,13 +6,21 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import SaveIcon from "@mui/icons-material/Save";
 import UndoIcon from "@mui/icons-material/Undo";
 import HandwritingCanvas from "@/components/HandwritingCanvas";
 import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi } from "@/lib/api";
-import { CANVAS_HEIGHT, CANVAS_WIDTH, strokesToPngDataUrl, type Stroke } from "@/lib/handwriting";
+import {
+  MAX_PAGES,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  firstPageToPngDataUrl,
+  usedPageCount,
+  type Stroke,
+} from "@/lib/handwriting";
 
 // backend の MAX_TITLE_LENGTH と同じ
 const MAX_TITLE_LENGTH = 100;
@@ -24,16 +32,20 @@ function WriteForm() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const usedPages = usedPageCount(strokes, PAGE_HEIGHT);
+
   async function handleSave() {
     setError(null);
     setSaving(true);
     try {
       await writingsApi.create({
         title: title.trim(),
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
+        width: PAGE_WIDTH,
+        // 最後の空のページは保存しない
+        height: usedPages * PAGE_HEIGHT,
+        pageHeight: PAGE_HEIGHT,
         strokes,
-        image: strokesToPngDataUrl(strokes, CANVAS_WIDTH, CANVAS_HEIGHT),
+        image: firstPageToPngDataUrl(strokes, PAGE_WIDTH, PAGE_HEIGHT),
       });
       router.push("/");
     } catch (err) {
@@ -53,11 +65,20 @@ function WriteForm() {
         disabled={saving}
         slotProps={{ htmlInput: { maxLength: MAX_TITLE_LENGTH } }}
       />
-      <Paper sx={{ p: { xs: 1, sm: 2 } }}>
-        <HandwritingCanvas strokes={strokes} onChange={setStrokes} />
-      </Paper>
-      {error && <Alert severity="error">{error}</Alert>}
-      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+      {/* 長く書いてスクロールしても、ボタンに手が届くよう上に留める */}
+      <Paper
+        elevation={2}
+        sx={{
+          position: "sticky",
+          top: 0,
+          zIndex: 1,
+          p: 1,
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+          flexWrap: "wrap",
+        }}
+      >
         <Button
           variant="outlined"
           startIcon={<UndoIcon />}
@@ -75,6 +96,9 @@ function WriteForm() {
         >
           全部消す
         </Button>
+        <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+          {strokes.length === 0 ? `最大 ${MAX_PAGES} ページ` : `${usedPages} / ${MAX_PAGES} ページ`}
+        </Typography>
         <Box sx={{ flexGrow: 1 }} />
         <Button
           variant="contained"
@@ -84,7 +108,12 @@ function WriteForm() {
         >
           保存
         </Button>
-      </Box>
+      </Paper>
+      {error && <Alert severity="error">{error}</Alert>}
+      <Typography variant="caption" color="text.secondary">
+        Apple Pencil（パソコンではマウス）で書き、指でスクロールします。最後のページに書くと、次のページが増えます。
+      </Typography>
+      <HandwritingCanvas strokes={strokes} onChange={setStrokes} />
     </Box>
   );
 }

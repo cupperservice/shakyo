@@ -1,4 +1,7 @@
-/** 筆跡の1点。x・y は canvas 上の座標（px）、t は書き始めからの経過ミリ秒、p は筆圧（0〜1） */
+/**
+ * 筆跡の1点。x・y は全ページを縦につなげた座標（px。2ページ目の y は PAGE_HEIGHT から始まる）、
+ * t は書き始めからの経過ミリ秒、p は筆圧（0〜1）
+ */
 export interface Point {
   x: number;
   y: number;
@@ -9,9 +12,11 @@ export interface Point {
 /** 1画（ペンを下ろしてから上げるまで）の点の並び */
 export type Stroke = Point[];
 
-/** 手書きの canvas の大きさ（論理 px）。画面では幅に合わせて縮める */
-export const CANVAS_WIDTH = 1200;
-export const CANVAS_HEIGHT = 600;
+/** 1ページの大きさ（論理 px）。画面では幅に合わせて縮める。高さは4線14段分 */
+export const PAGE_WIDTH = 1200;
+export const PAGE_HEIGHT = 1680;
+/** ページ数の上限（backend の MAX_PAGES と同じ） */
+export const MAX_PAGES = 20;
 
 const INK_COLOR = "#1a1a1a";
 const PAPER_COLOR = "#ffffff";
@@ -29,10 +34,10 @@ function lineWidth(pressure: number): number {
 function drawGuides(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   ctx.save();
   ctx.lineWidth = 1;
+  ctx.strokeStyle = GUIDE_COLOR;
   for (let top = 0; top + GUIDE_ROW_HEIGHT <= height; top += GUIDE_ROW_HEIGHT) {
     const lines = [0.2, 0.4, 0.6, 0.8].map((r) => top + GUIDE_ROW_HEIGHT * r);
     lines.forEach((y, i) => {
-      ctx.strokeStyle = GUIDE_COLOR;
       ctx.setLineDash(i === 1 ? [6, 6] : []);
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -43,6 +48,7 @@ function drawGuides(ctx: CanvasRenderingContext2D, width: number, height: number
   ctx.restore();
 }
 
+/** 1画を描く。座標は全ページ共通なので、ページに描くときは呼ぶ側で原点をずらしておく */
 export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
   const [first] = stroke;
   if (!first) return;
@@ -70,29 +76,63 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void 
   ctx.restore();
 }
 
-/** 紙・4線・筆跡をまとめて描く */
-export function renderWriting(
+/** その画が、y が top〜bottom の範囲（線の太さの分を含む）にかかるか */
+function strokeIntersects(stroke: Stroke, top: number, bottom: number): boolean {
+  const margin = BASE_LINE_WIDTH * 2;
+  return stroke.some((point) => point.y >= top - margin && point.y <= bottom + margin);
+}
+
+/**
+ * 1ページ分（紙・4線・そのページにかかる筆跡）を描く。
+ * ctx の原点はそのページの左上にしておく。ページをまたぐ画は両方のページに描かれる。
+ */
+export function renderPage(
   ctx: CanvasRenderingContext2D,
   strokes: Stroke[],
+  pageIndex: number,
   width: number,
-  height: number,
+  pageHeight: number,
   options: { guides: boolean }
 ): void {
   ctx.save();
   ctx.fillStyle = PAPER_COLOR;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(0, 0, width, pageHeight);
   ctx.restore();
-  if (options.guides) drawGuides(ctx, width, height);
-  for (const stroke of strokes) drawStroke(ctx, stroke);
+  if (options.guides) drawGuides(ctx, width, pageHeight);
+
+  const top = pageIndex * pageHeight;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, pageHeight);
+  ctx.clip();
+  ctx.translate(0, -top);
+  for (const stroke of strokes) {
+    if (strokeIntersects(stroke, top, top + pageHeight)) drawStroke(ctx, stroke);
+  }
+  ctx.restore();
 }
 
-/** 保存用の PNG（data URL）を作る。4線は入れず、紙と筆跡だけにする */
-export function strokesToPngDataUrl(strokes: Stroke[], width: number, height: number): string {
+/** 筆跡が使っているページ数（何も書いていなければ1） */
+export function usedPageCount(strokes: Stroke[], pageHeight: number): number {
+  let maxY = 0;
+  for (const stroke of strokes) {
+    for (const point of stroke) {
+      if (point.y > maxY) maxY = point.y;
+    }
+  }
+  return Math.min(MAX_PAGES, Math.max(1, Math.floor(maxY / pageHeight) + 1));
+}
+
+/**
+ * 保存用の PNG（data URL）を作る。1ページ目だけを、4線を入れずに描く。
+ * iPad の Safari は大きすぎる canvas を作れないため、全ページを1枚にはしない（詳細画面は筆跡から描き直す）
+ */
+export function firstPageToPngDataUrl(strokes: Stroke[], width: number, pageHeight: number): string {
   const canvas = document.createElement("canvas");
   canvas.width = width;
-  canvas.height = height;
+  canvas.height = pageHeight;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas を使えません");
-  renderWriting(ctx, strokes, width, height, { guides: false });
+  renderPage(ctx, strokes, 0, width, pageHeight, { guides: false });
   return canvas.toDataURL("image/png");
 }
