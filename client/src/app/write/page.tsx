@@ -5,7 +5,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
-import Typography from "@mui/material/Typography";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import SaveIcon from "@mui/icons-material/Save";
 import UndoIcon from "@mui/icons-material/Undo";
@@ -78,9 +77,6 @@ function WriteForm() {
 export default function WritePage() {
   return (
     <PageLayout>
-      <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 2 }}>
-        書く
-      </Typography>
       <WriteForm />
     </PageLayout>
   );
