@@ -19,7 +19,7 @@ export default function Header() {
 
   async function handleLogout() {
     await authApi.logout();
-    router.replace("/login");
+    router.replace("/");
   }
 
   return (
@@ -28,13 +28,13 @@ export default function Header() {
         <Typography
           variant="h6"
           component={Link}
-          href="/"
+          href="/writings"
           sx={{ color: "inherit", textDecoration: "none", fontWeight: 700 }}
         >
           shakyo
         </Typography>
         <Box sx={{ flexGrow: 1, display: "flex", gap: 1, ml: 3 }}>
-          <Button color="inherit" component={Link} href="/">
+          <Button color="inherit" component={Link} href="/writings">
             一覧
           </Button>
         </Box>

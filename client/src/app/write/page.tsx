@@ -67,7 +67,7 @@ function WriteForm() {
         strokes,
         image: firstPageToPngDataUrl(strokes, PAGE_WIDTH, PAGE_HEIGHT),
       });
-      router.push("/");
+      router.push("/writings");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "保存できませんでした");
       setSaving(false);

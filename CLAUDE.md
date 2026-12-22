@@ -149,8 +149,9 @@ client/src/
 ├── app/
 │   ├── api/[...path]/route.ts  # バックエンドへのプロキシ
 │   ├── login/                  # ログイン
-│   ├── page.tsx                # 一覧（カード表示・リスト表示の切り替え）
+│   ├── page.tsx                # トップ（写経をイメージした画面。ログインしていれば /writings へ）
 │   ├── write/                  # 手書き
+│   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え）
 │   ├── writings/[id]/          # 詳細・削除
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）

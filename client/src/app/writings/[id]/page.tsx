@@ -37,7 +37,7 @@ function WritingView({ id }: { id: string }) {
     setDeleting(true);
     try {
       await writingsApi.remove(id);
-      router.push("/");
+      router.push("/writings");
     } catch (err) {
       setConfirmOpen(false);
       setDeleting(false);
@@ -106,7 +106,7 @@ export default function WritingPage() {
   const { id } = useParams<{ id: string }>();
   return (
     <PageLayout>
-      <Button component={Link} href="/" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>
+      <Button component={Link} href="/writings" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>
         一覧へ
       </Button>
       <WritingView id={id} />

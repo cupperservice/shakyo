@@ -23,7 +23,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await authApi.login(email, password);
-      router.replace("/");
+      router.replace("/writings");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "ログインできませんでした");
     } finally {
