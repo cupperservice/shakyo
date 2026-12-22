@@ -11,6 +11,8 @@ interface Props {
   guides: boolean;
   /** 書けるページなら true（Pointer Events を受け、指のスクロールは通す） */
   interactive?: boolean;
+  /** 書けるページでのカーソル（消しゴムのときは変える） */
+  cursor?: string;
   onPointerDown?: PointerEventHandler<HTMLCanvasElement>;
   onPointerMove?: PointerEventHandler<HTMLCanvasElement>;
   onPointerUp?: PointerEventHandler<HTMLCanvasElement>;
@@ -33,6 +35,7 @@ export default function PageCanvas({
   pageHeight,
   guides,
   interactive = false,
+  cursor = "crosshair",
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -108,7 +111,7 @@ export default function PageCanvas({
             userSelect: "none",
             WebkitUserSelect: "none",
             WebkitTouchCallout: "none",
-            cursor: interactive ? "crosshair" : "default",
+            cursor: interactive ? cursor : "default",
           }}
         />
       )}

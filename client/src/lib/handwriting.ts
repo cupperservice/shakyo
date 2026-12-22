@@ -9,8 +9,37 @@ export interface Point {
   p: number;
 }
 
-/** 1画（ペンを下ろしてから上げるまで）の点の並び */
-export type Stroke = Point[];
+/** 1画（ペンを下ろしてから上げるまで）。color は "#rrggbb"、width は筆圧をかける前の線の太さ */
+export interface Stroke {
+  color: string;
+  width: number;
+  points: Point[];
+}
+
+/** ペンの色と太さ */
+export interface PenStyle {
+  color: string;
+  width: number;
+}
+
+/** ツールバーで選べる色 */
+export const PEN_COLORS = [
+  { label: "黒", value: "#1a1a1a" },
+  { label: "青", value: "#1565c0" },
+  { label: "赤", value: "#d32f2f" },
+  { label: "緑", value: "#2e7d32" },
+  { label: "オレンジ", value: "#ef6c00" },
+  { label: "紫", value: "#6a1b9a" },
+] as const;
+
+/** ツールバーで選べる太さ（筆圧をかける前。線の太さは width × (0.5 + 筆圧)） */
+export const PEN_WIDTHS = [
+  { label: "細", value: 1.5 },
+  { label: "中", value: 3 },
+  { label: "太", value: 6 },
+] as const;
+
+export const DEFAULT_PEN: PenStyle = { color: PEN_COLORS[0].value, width: PEN_WIDTHS[1].value };
 
 /** 1ページの大きさ（論理 px）。画面では幅に合わせて縮める。高さは4線14段分 */
 export const PAGE_WIDTH = 1200;
@@ -18,16 +47,14 @@ export const PAGE_HEIGHT = 1680;
 /** ページ数の上限（backend の MAX_PAGES と同じ） */
 export const MAX_PAGES = 20;
 
-const INK_COLOR = "#1a1a1a";
 const PAPER_COLOR = "#ffffff";
 const GUIDE_COLOR = "#c5cae9";
-const BASE_LINE_WIDTH = 3;
 /** 英語のノートの4線の、1段の高さ */
 const GUIDE_ROW_HEIGHT = 120;
 
-/** 筆圧で線の太さを変える。マウスは筆圧が 0.5 になるので、BASE_LINE_WIDTH のままになる */
-function lineWidth(pressure: number): number {
-  return BASE_LINE_WIDTH * (0.5 + pressure);
+/** 筆圧で線の太さを変える。マウスは筆圧が 0.5 になるので、選んだ太さのままになる */
+function lineWidth(width: number, pressure: number): number {
+  return width * (0.5 + pressure);
 }
 
 /** 英語のノートのような4線（上から2本目と3本目の間が小文字の高さ）を引く */
@@ -50,23 +77,24 @@ function drawGuides(ctx: CanvasRenderingContext2D, width: number, height: number
 
 /** 1画を描く。座標は全ページ共通なので、ページに描くときは呼ぶ側で原点をずらしておく */
 export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
-  const [first] = stroke;
+  const { points, color, width } = stroke;
+  const [first] = points;
   if (!first) return;
   ctx.save();
-  ctx.strokeStyle = INK_COLOR;
-  ctx.fillStyle = INK_COLOR;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  if (stroke.length === 1) {
+  if (points.length === 1) {
     // 点を打っただけの画も残す
     ctx.beginPath();
-    ctx.arc(first.x, first.y, lineWidth(first.p) / 2, 0, Math.PI * 2);
+    ctx.arc(first.x, first.y, lineWidth(width, first.p) / 2, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    for (let i = 1; i < stroke.length; i++) {
-      const from = stroke[i - 1]!;
-      const to = stroke[i]!;
-      ctx.lineWidth = lineWidth((from.p + to.p) / 2);
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1]!;
+      const to = points[i]!;
+      ctx.lineWidth = lineWidth(width, (from.p + to.p) / 2);
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(to.x, to.y);
@@ -78,8 +106,31 @@ export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void 
 
 /** その画が、y が top〜bottom の範囲（線の太さの分を含む）にかかるか */
 function strokeIntersects(stroke: Stroke, top: number, bottom: number): boolean {
-  const margin = BASE_LINE_WIDTH * 2;
-  return stroke.some((point) => point.y >= top - margin && point.y <= bottom + margin);
+  // 筆圧が最大のときの太さ（width × 1.5）の分だけ広く見る
+  const margin = stroke.width * 1.5;
+  return stroke.points.some((point) => point.y >= top - margin && point.y <= bottom + margin);
+}
+
+/** 点 (x, y) から線分 a–b までの距離 */
+function distanceToSegment(x: number, y: number, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
+  return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
+}
+
+/** 消しゴム用。(x, y) から radius 以内（線の太さの分を含む）に線が通っているか */
+export function strokeHitsPoint(stroke: Stroke, x: number, y: number, radius: number): boolean {
+  const reach = radius + stroke.width * 0.75;
+  const { points } = stroke;
+  if (points.length === 1) {
+    return Math.hypot(x - points[0]!.x, y - points[0]!.y) <= reach;
+  }
+  for (let i = 1; i < points.length; i++) {
+    if (distanceToSegment(x, y, points[i - 1]!, points[i]!) <= reach) return true;
+  }
+  return false;
 }
 
 /**
@@ -116,7 +167,7 @@ export function renderPage(
 export function usedPageCount(strokes: Stroke[], pageHeight: number): number {
   let maxY = 0;
   for (const stroke of strokes) {
-    for (const point of stroke) {
+    for (const point of stroke.points) {
       if (point.y > maxY) maxY = point.y;
     }
   }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Box from "@mui/material/Box";
 import PageCanvas from "./PageCanvas";
 import {
@@ -7,20 +7,30 @@ import {
   PAGE_HEIGHT,
   PAGE_WIDTH,
   drawStroke,
+  strokeHitsPoint,
   usedPageCount,
+  type PenStyle,
   type Point,
   type Stroke,
 } from "@/lib/handwriting";
 
+/** pen は書く、eraser は触れた画を丸ごと消す */
+export type ToolMode = "pen" | "eraser";
+
 interface Props {
   strokes: Stroke[];
+  /** 1画書き終えたとき、消しゴムをペンを上げたときに、1回だけ呼ぶ */
   onChange: (strokes: Stroke[]) => void;
+  mode: ToolMode;
+  pen: PenStyle;
 }
 
 // マウスは筆圧が取れないので、真ん中の値にそろえる
 const DEFAULT_PRESSURE = 0.5;
 // iPad のペンは1秒に数百点を送ってくる。これより近い点は捨てて、データを小さくする
 const MIN_POINT_DISTANCE = 1.5;
+// 消しゴムが届く半径（論理 px）
+const ERASER_RADIUS = 12;
 const MAX_Y = MAX_PAGES * PAGE_HEIGHT;
 
 function round(value: number, digits: number): number {
@@ -45,16 +55,27 @@ function hasStylus(event: TouchEvent): boolean {
   );
 }
 
+type PointerLike = {
+  clientX: number;
+  clientY: number;
+  timeStamp: number;
+  pressure: number;
+  pointerType: string;
+};
+
 /**
  * 英文を手書きする縦に長い紙。ページを縦に並べ、最後のページに書くと次のページが増える。
- * Apple Pencil とマウスで書き、指はスクロールに使う。
- * 書いた筆跡は1画ごとに onChange で親に渡す（親が持つ strokes が正）。
+ * Apple Pencil とマウスで書き（消しゴムも同じ）、指はスクロールに使う。
+ * 筆跡は親が持つ strokes が正で、変えたら onChange で親に渡す。
  */
-export default function HandwritingCanvas({ strokes, onChange }: Props) {
+export default function HandwritingCanvas({ strokes, onChange, mode, pen }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentStrokeRef = useRef<Stroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
+  // 消しゴムでなぞっている最中の、消した残りの画（ペンを上げたら親に渡す）
+  const [erasing, setErasing] = useState<Stroke[] | null>(null);
+  const erasingRef = useRef<Stroke[] | null>(null);
 
   useEffect(() => {
     if (strokes.length === 0) startTimeRef.current = null;
@@ -77,11 +98,7 @@ export default function HandwritingCanvas({ strokes, onChange }: Props) {
     };
   }, []);
 
-  function toPoint(
-    canvas: HTMLCanvasElement,
-    pageIndex: number,
-    e: { clientX: number; clientY: number; timeStamp: number; pressure: number; pointerType: string }
-  ): Point {
+  function toPoint(canvas: HTMLCanvasElement, pageIndex: number, e: PointerLike): Point {
     const rect = canvas.getBoundingClientRect();
     const startTime = startTimeRef.current ?? e.timeStamp;
     const localY = ((e.clientY - rect.top) * PAGE_HEIGHT) / rect.height;
@@ -94,13 +111,30 @@ export default function HandwritingCanvas({ strokes, onChange }: Props) {
   }
 
   /** 書いている最中の線を、そのページの canvas に直接描く（1画書き終えたら全体を描き直す） */
-  function drawLive(canvas: HTMLCanvasElement, pageIndex: number, segment: Stroke) {
+  function drawLive(canvas: HTMLCanvasElement, pageIndex: number, points: Point[]) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.save();
     ctx.translate(0, -pageIndex * PAGE_HEIGHT);
-    drawStroke(ctx, segment);
+    drawStroke(ctx, { ...pen, points });
     ctx.restore();
+  }
+
+  /** 消しゴムが触れた画を、なぞっている最中の残りから外す */
+  function eraseAt(point: Point) {
+    const remaining = erasingRef.current;
+    if (!remaining) return;
+    const next = remaining.filter((stroke) => !strokeHitsPoint(stroke, point.x, point.y, ERASER_RADIUS));
+    if (next.length !== remaining.length) {
+      erasingRef.current = next;
+      setErasing(next);
+    }
+  }
+
+  function coalescedEvents(e: PointerEvent<HTMLCanvasElement>): PointerLike[] {
+    // 速く動かしたときも取りこぼさないよう、間引かれた分の位置も拾う
+    const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    return coalesced.length > 0 ? coalesced : [e.nativeEvent];
   }
 
   function handlePointerDown(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
@@ -111,54 +145,77 @@ export default function HandwritingCanvas({ strokes, onChange }: Props) {
 
     e.currentTarget.setPointerCapture(e.pointerId);
     activePointerRef.current = e.pointerId;
-    if (startTimeRef.current === null) startTimeRef.current = e.timeStamp;
 
+    if (mode === "eraser") {
+      erasingRef.current = strokes;
+      setErasing(strokes);
+      eraseAt(toPoint(e.currentTarget, pageIndex, e));
+      return;
+    }
+
+    // t は最初の1画を書き始めたときからの経過時間
+    if (startTimeRef.current === null) startTimeRef.current = e.timeStamp;
     const point = toPoint(e.currentTarget, pageIndex, e);
-    currentStrokeRef.current = [point];
+    currentStrokeRef.current = { ...pen, points: [point] };
     drawLive(e.currentTarget, pageIndex, [point]);
   }
 
   function handlePointerMove(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
     if (e.pointerId !== activePointerRef.current) return;
+    const canvas = e.currentTarget;
+
+    if (mode === "eraser") {
+      for (const event of coalescedEvents(e)) eraseAt(toPoint(canvas, pageIndex, event));
+      return;
+    }
+
     const stroke = currentStrokeRef.current;
     if (!stroke) return;
-    const canvas = e.currentTarget;
-    // 速く書いたときも線が角張らないよう、間引かれた分の点も拾う
-    const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
-    const events = coalesced.length > 0 ? coalesced : [e.nativeEvent];
-    for (const event of events) {
+    for (const event of coalescedEvents(e)) {
       const point = toPoint(canvas, pageIndex, event);
-      const previous = stroke[stroke.length - 1]!;
+      const previous = stroke.points[stroke.points.length - 1]!;
       if (Math.hypot(point.x - previous.x, point.y - previous.y) < MIN_POINT_DISTANCE) continue;
-      stroke.push(point);
+      stroke.points.push(point);
       drawLive(canvas, pageIndex, [previous, point]);
     }
   }
 
-  function finishStroke(e: PointerEvent<HTMLCanvasElement>) {
+  function handlePointerUp(e: PointerEvent<HTMLCanvasElement>) {
     if (e.pointerId !== activePointerRef.current) return;
     activePointerRef.current = null;
+
+    const erased = erasingRef.current;
+    if (erased) {
+      erasingRef.current = null;
+      setErasing(null);
+      // 何も消さなかったときは、元に戻すの履歴を増やさない
+      if (erased.length !== strokes.length) onChange(erased);
+      return;
+    }
+
     const stroke = currentStrokeRef.current;
     currentStrokeRef.current = null;
-    if (stroke && stroke.length > 0) onChange([...strokes, stroke]);
+    if (stroke && stroke.points.length > 0) onChange([...strokes, stroke]);
   }
 
-  const pageCount = visiblePageCount(strokes);
+  const shown = erasing ?? strokes;
+  const pageCount = visiblePageCount(shown);
 
   return (
     <Box ref={containerRef} sx={{ display: "grid", gap: 2 }}>
       {Array.from({ length: pageCount }, (_, pageIndex) => (
         <PageCanvas
           key={pageIndex}
-          strokes={strokes}
+          strokes={shown}
           pageIndex={pageIndex}
           width={PAGE_WIDTH}
           pageHeight={PAGE_HEIGHT}
           guides
           interactive
+          cursor={mode === "eraser" ? "cell" : "crosshair"}
           onPointerDown={(e) => handlePointerDown(pageIndex, e)}
           onPointerMove={(e) => handlePointerMove(pageIndex, e)}
-          onPointerUp={finishStroke}
+          onPointerUp={handlePointerUp}
         />
       ))}
     </Box>
