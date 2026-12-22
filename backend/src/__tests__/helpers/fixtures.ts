@@ -4,6 +4,7 @@ export const PNG_BASE64 =
 
 export function validWritingBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    title: "練習 1",
     width: 800,
     height: 400,
     strokes: [

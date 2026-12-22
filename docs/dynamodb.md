@@ -13,6 +13,7 @@
 | `PK` | S | `USER#{userId}` |
 | `SK` | S | `WRITING#{id}` |
 | `id` | S | 手書きの ID（ULID） |
+| `title` | S | タイトル。タイトルを入れられるようにする前に保存したものにはない |
 | `width` | N | canvas の幅（px） |
 | `height` | N | canvas の高さ（px） |
 | `createdAt` | S | 保存した日時（ISO 8601） |

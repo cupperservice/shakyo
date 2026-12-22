@@ -21,7 +21,7 @@ import GridViewIcon from "@mui/icons-material/GridView";
 import ViewListIcon from "@mui/icons-material/ViewList";
 import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi, type WritingSummary } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { displayTitle, formatDateTime } from "@/lib/format";
 import { useListView, type ListView } from "@/lib/list-view";
 
 /** カードを並べる表示 */
@@ -40,10 +40,18 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
             <CardMedia
               component="img"
               image={writing.imageUrl}
-              alt="手書き"
+              alt={displayTitle(writing.title)}
               sx={{ aspectRatio: `${writing.width} / ${writing.height}`, bgcolor: "#ffffff" }}
             />
             <CardContent sx={{ py: 1.5 }}>
+              <Typography
+                variant="subtitle1"
+                noWrap
+                sx={{ fontWeight: 600 }}
+                color={writing.title ? "text.primary" : "text.secondary"}
+              >
+                {displayTitle(writing.title)}
+              </Typography>
               <Typography variant="body2" color="text.secondary">
                 {formatDateTime(writing.createdAt)}
               </Typography>
@@ -55,7 +63,7 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
   );
 }
 
-/** 1行ずつ並べる表示（小さい画像と日時） */
+/** 1行ずつ並べる表示（小さい画像・タイトル・日時） */
 function WritingRows({ writings }: { writings: WritingSummary[] }) {
   return (
     <Paper>
@@ -71,7 +79,7 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
             <Box
               component="img"
               src={writing.imageUrl}
-              alt="手書き"
+              alt={displayTitle(writing.title)}
               sx={{
                 width: { xs: 96, sm: 160 },
                 flexShrink: 0,
@@ -82,7 +90,18 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
                 borderRadius: 1,
               }}
             />
-            <ListItemText primary={formatDateTime(writing.createdAt)} />
+            <ListItemText
+              primary={displayTitle(writing.title)}
+              secondary={formatDateTime(writing.createdAt)}
+              slotProps={{
+                primary: {
+                  noWrap: true,
+                  fontWeight: 600,
+                  color: writing.title ? "text.primary" : "text.secondary",
+                },
+              }}
+              sx={{ minWidth: 0 }}
+            />
           </ListItemButton>
         ))}
       </List>

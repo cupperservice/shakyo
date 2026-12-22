@@ -17,6 +17,7 @@ function writingSk(id: string): string {
 async function toSummary(item: WritingItem): Promise<WritingSummary> {
   return {
     id: item.id,
+    title: item.title ?? null,
     width: item.width,
     height: item.height,
     createdAt: item.createdAt,
@@ -47,6 +48,7 @@ export async function createWriting(userId: string, input: WritingInput): Promis
     PK: userPk(userId),
     SK: writingSk(id),
     id,
+    title: input.title,
     width: input.width,
     height: input.height,
     createdAt: new Date().toISOString(),

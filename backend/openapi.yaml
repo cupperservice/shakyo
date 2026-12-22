@@ -364,8 +364,12 @@ components:
 
     CreateWritingRequest:
       type: object
-      required: [width, height, strokes, image]
+      required: [title, width, height, strokes, image]
       properties:
+        title:
+          type: string
+          maxLength: 100
+          description: タイトル（必須）。前後の空白は取る。空白だけなら 400
         width:
           type: integer
           minimum: 1
@@ -389,11 +393,14 @@ components:
 
     WritingSummary:
       type: object
-      required: [id, width, height, createdAt, imageUrl]
+      required: [id, title, width, height, createdAt, imageUrl]
       properties:
         id:
           type: string
           description: ULID
+        title:
+          type: [string, 'null']
+          description: タイトル。タイトルを入れられるようにする前に保存したものは null
         width:
           type: integer
         height:

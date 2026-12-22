@@ -17,7 +17,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi, type WritingDetail } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { displayTitle, formatDateTime } from "@/lib/format";
 
 function WritingView({ id }: { id: string }) {
   const router = useRouter();
@@ -55,15 +55,23 @@ function WritingView({ id }: { id: string }) {
   }
 
   return (
-    <Box sx={{ display: "grid", gap: 2 }}>
-      <Typography variant="body2" color="text.secondary">
+    <Box sx={{ display: "grid", gap: 1 }}>
+      <Typography
+        variant="h5"
+        component="h1"
+        sx={{ fontWeight: 700, overflowWrap: "anywhere" }}
+        color={writing.title ? "text.primary" : "text.secondary"}
+      >
+        {displayTitle(writing.title)}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {formatDateTime(writing.createdAt)}
       </Typography>
       <Paper sx={{ p: { xs: 1, sm: 2 } }}>
         <Box
           component="img"
           src={writing.imageUrl}
-          alt="手書き"
+          alt={displayTitle(writing.title)}
           sx={{
             display: "block",
             width: "100%",

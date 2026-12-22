@@ -1,5 +1,6 @@
 import type { Point, Stroke } from "../types/index.js";
 
+export const MAX_TITLE_LENGTH = 100;
 export const MAX_CANVAS_SIZE = 4096;
 export const MAX_STROKES = 2000;
 export const MAX_TOTAL_POINTS = 100_000;
@@ -14,6 +15,7 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 const WRITING_ID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export interface WritingInput {
+  title: string;
   width: number;
   height: number;
   strokes: Stroke[];
@@ -89,7 +91,15 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "リクエストの形式が正しくありません" };
   }
-  const { width, height, strokes, image } = body as Record<string, unknown>;
+  const { title, width, height, strokes, image } = body as Record<string, unknown>;
+
+  if (typeof title !== "string" || !title.trim()) {
+    return { ok: false, error: "タイトルを入力してください" };
+  }
+  const normalizedTitle = title.trim();
+  if (normalizedTitle.length > MAX_TITLE_LENGTH) {
+    return { ok: false, error: `タイトルは${MAX_TITLE_LENGTH}文字以内にしてください` };
+  }
 
   if (!isCanvasSize(width) || !isCanvasSize(height)) {
     return { ok: false, error: "大きさが正しくありません" };
@@ -104,6 +114,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   return {
     ok: true,
     value: {
+      title: normalizedTitle,
       width,
       height,
       strokes: parsedStrokes.value,

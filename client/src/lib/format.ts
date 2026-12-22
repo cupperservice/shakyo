@@ -10,3 +10,10 @@ const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
 export function formatDateTime(iso: string): string {
   return dateTimeFormat.format(new Date(iso));
 }
+
+/** タイトルを入れる前に保存したものに出す名前 */
+export const UNTITLED_LABEL = "（無題）";
+
+export function displayTitle(title: string | null): string {
+  return title ?? UNTITLED_LABEL;
+}

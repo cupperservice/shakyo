@@ -135,6 +135,8 @@ export const authApi = {
 
 export interface WritingSummary {
   id: string;
+  /** タイトル。タイトルを入れる前に保存したものは null */
+  title: string | null;
   width: number;
   height: number;
   createdAt: string;
@@ -146,6 +148,7 @@ export interface WritingDetail extends WritingSummary {
 }
 
 export interface CreateWritingInput {
+  title: string;
   width: number;
   height: number;
   strokes: Stroke[];

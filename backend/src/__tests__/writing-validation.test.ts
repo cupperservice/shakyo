@@ -3,6 +3,7 @@ import {
   MAX_CANVAS_SIZE,
   MAX_IMAGE_BYTES,
   MAX_STROKES,
+  MAX_TITLE_LENGTH,
   MAX_TOTAL_POINTS,
   isValidWritingId,
   parsePngBase64,
@@ -21,6 +22,7 @@ describe("validateWritingInput", () => {
     const result = validateWritingInput(validWritingBody());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
+    expect(result.value.title).toBe("練習 1");
     expect(result.value.width).toBe(800);
     expect(result.value.strokes).toHaveLength(1);
     expect(result.value.image[0]).toBe(0x89);
@@ -30,6 +32,31 @@ describe("validateWritingInput", () => {
     const result = validateWritingInput(validWritingBody({ text: "The quick brown fox" }));
     expect(result.ok).toBe(true);
     expect(result.ok && result.value).not.toHaveProperty("text");
+  });
+
+  test("タイトルがない・空・空白だけなら断る", () => {
+    for (const title of [undefined, null, "", "   "]) {
+      expect(expectError(validWritingBody({ title }))).toBe("タイトルを入力してください");
+    }
+  });
+
+  test("タイトルが文字列でなければ断る", () => {
+    expect(expectError(validWritingBody({ title: 123 }))).toBe("タイトルを入力してください");
+  });
+
+  test("タイトルの前後の空白を取る", () => {
+    const result = validateWritingInput(validWritingBody({ title: "  Hello  " }));
+    expect(result.ok && result.value.title).toBe("Hello");
+  });
+
+  test("タイトルは上限の文字数まで（前後の空白は数えない）", () => {
+    expect(validateWritingInput(validWritingBody({ title: "a".repeat(MAX_TITLE_LENGTH) })).ok).toBe(true);
+    expect(
+      validateWritingInput(validWritingBody({ title: ` ${"a".repeat(MAX_TITLE_LENGTH)} ` })).ok
+    ).toBe(true);
+    expect(expectError(validWritingBody({ title: "a".repeat(MAX_TITLE_LENGTH + 1) }))).toBe(
+      `タイトルは${MAX_TITLE_LENGTH}文字以内にしてください`
+    );
   });
 
   test("大きさは1以上の整数で、上限まで", () => {

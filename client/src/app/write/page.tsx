@@ -5,6 +5,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import SaveIcon from "@mui/icons-material/Save";
 import UndoIcon from "@mui/icons-material/Undo";
@@ -13,8 +14,12 @@ import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi } from "@/lib/api";
 import { CANVAS_HEIGHT, CANVAS_WIDTH, strokesToPngDataUrl, type Stroke } from "@/lib/handwriting";
 
+// backend の MAX_TITLE_LENGTH と同じ
+const MAX_TITLE_LENGTH = 100;
+
 function WriteForm() {
   const router = useRouter();
+  const [title, setTitle] = useState("");
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -24,6 +29,7 @@ function WriteForm() {
     setSaving(true);
     try {
       await writingsApi.create({
+        title: title.trim(),
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         strokes,
@@ -38,6 +44,15 @@ function WriteForm() {
 
   return (
     <Box sx={{ display: "grid", gap: 2 }}>
+      <TextField
+        label="タイトル"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        required
+        fullWidth
+        disabled={saving}
+        slotProps={{ htmlInput: { maxLength: MAX_TITLE_LENGTH } }}
+      />
       <Paper sx={{ p: { xs: 1, sm: 2 } }}>
         <HandwritingCanvas strokes={strokes} onChange={setStrokes} />
       </Paper>
@@ -65,7 +80,7 @@ function WriteForm() {
           variant="contained"
           startIcon={<SaveIcon />}
           onClick={handleSave}
-          disabled={strokes.length === 0 || saving}
+          disabled={!title.trim() || strokes.length === 0 || saving}
         >
           保存
         </Button>

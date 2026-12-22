@@ -14,6 +14,8 @@ export interface WritingItem {
   PK: string;
   SK: string;
   id: string;
+  /** タイトル。タイトルを入れる前に保存したものにはない */
+  title?: string;
   width: number;
   height: number;
   createdAt: string;
@@ -24,6 +26,8 @@ export interface WritingItem {
 /** 一覧で返す1件 */
 export interface WritingSummary {
   id: string;
+  /** タイトル。タイトルを入れる前に保存したものは null */
+  title: string | null;
   width: number;
   height: number;
   createdAt: string;

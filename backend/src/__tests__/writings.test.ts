@@ -80,6 +80,7 @@ describe("POST /writings", () => {
     const item = mockTable.get(`USER#user-a|WRITING#${writing.id}`);
     expect(item).toMatchObject({
       id: writing.id,
+      title: "練習 1",
       width: 800,
       height: 400,
       strokesKey: `writings/user-a/${writing.id}/strokes.json`,
@@ -95,6 +96,14 @@ describe("POST /writings", () => {
   test("お手本の英文（text）を送っても保存しない", async () => {
     const writing = await create(tokenA, { text: "The quick brown fox" });
     expect(mockTable.get(`USER#user-a|WRITING#${writing.id}`)).not.toHaveProperty("text");
+  });
+
+  test("タイトルがなければ 400 で、何も保存しない", async () => {
+    const res = await request("POST", "/writings", tokenA, validWritingBody({ title: " " }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "タイトルを入力してください" });
+    expect(mockTable.size).toBe(0);
+    expect(mockObjects.size).toBe(0);
   });
 
   test("入力がおかしければ 400 で、何も保存しない", async () => {
@@ -121,10 +130,10 @@ describe("POST /writings", () => {
 
 describe("GET /writings", () => {
   test("自分の手書きだけを、新しい順に返す", async () => {
-    const first = await create(tokenA);
+    const first = await create(tokenA, { title: "最初" });
     // ULID は同じミリ秒の中では順序が決まらないため、時刻をずらす
     await new Promise((resolve) => setTimeout(resolve, 2));
-    const second = await create(tokenA);
+    const second = await create(tokenA, { title: "2つめ" });
     await create(tokenB);
 
     const res = await request("GET", "/writings", tokenA);
@@ -134,11 +143,30 @@ describe("GET /writings", () => {
     expect(writings.map((w: { id: string }) => w.id)).toEqual([second.id, first.id]);
     expect(writings[0]).toEqual({
       id: second.id,
+      title: "2つめ",
       width: 800,
       height: 400,
       createdAt: expect.any(String),
       imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
     });
+  });
+
+  test("タイトルを入れる前に保存したもの（title がない）は title を null で返す", async () => {
+    mockTable.set("USER#user-a|WRITING#01JFZ8Y8Q2C3D4E5F6G7H8J9K0", {
+      PK: "USER#user-a",
+      SK: "WRITING#01JFZ8Y8Q2C3D4E5F6G7H8J9K0",
+      id: "01JFZ8Y8Q2C3D4E5F6G7H8J9K0",
+      width: 800,
+      height: 400,
+      createdAt: "2026-12-22T00:00:00.000Z",
+      strokesKey: "writings/user-a/01JFZ8Y8Q2C3D4E5F6G7H8J9K0/strokes.json",
+      imageKey: "writings/user-a/01JFZ8Y8Q2C3D4E5F6G7H8J9K0/image.png",
+    });
+
+    const { writings } = await (await request("GET", "/writings", tokenA)).json();
+
+    expect(writings).toHaveLength(1);
+    expect(writings[0].title).toBeNull();
   });
 
   test("1件もなければ空の配列", async () => {
@@ -160,6 +188,7 @@ describe("GET /writings/:id", () => {
     expect(res.status).toBe(200);
     const { writing } = await res.json();
     expect(writing.id).toBe(created.id);
+    expect(writing.title).toBe("練習 1");
     expect(writing.strokes).toEqual(validWritingBody().strokes);
   });
 
