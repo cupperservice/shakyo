@@ -37,9 +37,6 @@ export default function Header() {
           <Button color="inherit" component={Link} href="/">
             一覧
           </Button>
-          <Button color="inherit" component={Link} href="/write">
-            書く
-          </Button>
         </Box>
         <Tooltip title={mode === "light" ? "ダークモードにする" : "ライトモードにする"}>
           <IconButton color="inherit" onClick={toggleColorMode}>
