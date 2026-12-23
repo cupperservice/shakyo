@@ -74,11 +74,9 @@ function WritingView({ id }: { id: string }) {
       <WritingEditor
         initialTitle={writing.title ?? ""}
         initialStrokes={writing.strokes}
-        stayAfterSave
         onSave={async (input) => {
-          const summary = await writingsApi.update(id, input);
-          // 更新日時を出し直す（筆跡は画面のものがそのまま新しい）
-          setWriting((prev) => (prev ? { ...prev, ...summary } : prev));
+          await writingsApi.update(id, input);
+          router.push("/writings");
         }}
       />
       <Dialog open={confirmOpen} onClose={() => !deleting && setConfirmOpen(false)}>
