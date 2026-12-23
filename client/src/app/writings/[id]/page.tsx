@@ -14,12 +14,12 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteIcon from "@mui/icons-material/Delete";
-import EditIcon from "@mui/icons-material/Edit";
 import PageLayout from "@/components/PageLayout";
-import WritingPages from "@/components/WritingPages";
+import WritingEditor from "@/components/WritingEditor";
 import { ApiError, writingsApi, type WritingDetail } from "@/lib/api";
-import { displayTitle, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 
+/** 保存した手書き。開いたらそのまま、書き足し・消しゴム・タイトルの変更ができる */
 function WritingView({ id }: { id: string }) {
   const router = useRouter();
   const [writing, setWriting] = useState<WritingDetail | null>(null);
@@ -56,31 +56,12 @@ function WritingView({ id }: { id: string }) {
   }
 
   return (
-    <Box sx={{ display: "grid", gap: 1 }}>
-      {/* 長く書いたものでもスクロールせずに押せるよう、ボタンはタイトルの横に置く */}
-      <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, flexWrap: "wrap" }}>
-        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Typography
-            variant="h5"
-            component="h1"
-            sx={{ fontWeight: 700, overflowWrap: "anywhere" }}
-            color={writing.title ? "text.primary" : "text.secondary"}
-          >
-            {displayTitle(writing.title)}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {formatDateTime(writing.createdAt)}
-            {writing.updatedAt && `（更新 ${formatDateTime(writing.updatedAt)}）`}
-          </Typography>
-        </Box>
-        <Button
-          variant="contained"
-          component={Link}
-          href={`/writings/${encodeURIComponent(id)}/edit`}
-          startIcon={<EditIcon />}
-        >
-          編集
-        </Button>
+    <Box sx={{ display: "grid", gap: 2 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+        <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
+          {formatDateTime(writing.createdAt)}
+          {writing.updatedAt && `（更新 ${formatDateTime(writing.updatedAt)}）`}
+        </Typography>
         <Button
           variant="outlined"
           color="error"
@@ -90,14 +71,16 @@ function WritingView({ id }: { id: string }) {
           削除
         </Button>
       </Box>
-      <Box sx={{ mt: 1 }}>
-        <WritingPages
-          strokes={writing.strokes}
-          width={writing.width}
-          height={writing.height}
-          pageHeight={writing.pageHeight}
-        />
-      </Box>
+      <WritingEditor
+        initialTitle={writing.title ?? ""}
+        initialStrokes={writing.strokes}
+        stayAfterSave
+        onSave={async (input) => {
+          const summary = await writingsApi.update(id, input);
+          // 更新日時を出し直す（筆跡は画面のものがそのまま新しい）
+          setWriting((prev) => (prev ? { ...prev, ...summary } : prev));
+        }}
+      />
       <Dialog open={confirmOpen} onClose={() => !deleting && setConfirmOpen(false)}>
         <DialogTitle>削除しますか？</DialogTitle>
         <DialogContent>
