@@ -18,6 +18,7 @@
 | `height` | N | 全ページを合わせた高さ（px。`pageHeight` の倍数） |
 | `pageHeight` | N | 1ページの高さ（px）。ページを分ける前に保存したものにはなく、全体で1ページ（`height` と同じ）として扱う |
 | `createdAt` | S | 保存した日時（ISO 8601） |
+| `updatedAt` | S | 最後に編集した日時（ISO 8601）。編集していなければない |
 | `strokesKey` | S | 筆跡の S3 のキー |
 | `imageKey` | S | 画像の S3 のキー |
 
@@ -31,5 +32,7 @@
 | --- | --- |
 | `writings/{userId}/{id}/strokes.json` | 筆跡。画の配列で、1画は `{ color, width, points }`（`points` は `{ x, y, t, p }` の配列）。色と太さを選べるようにする前に保存したものは、1画が点の配列だけ。読むときに黒・中の形に直して返す（ファイルは書き換えない） |
 | `writings/{userId}/{id}/image.png` | 1ページ目の画像（幅 × `pageHeight`）。一覧のサムネイルに使う。ブラウザにはプリサインド URL（15分）で見せる |
+
+編集すると、`strokes.json` と `image.png` を同じキーに上書きする（古い版は残さない）。
 
 保存は S3 → DynamoDB、削除は DynamoDB → S3 の順にする。途中で失敗しても、残るのは一覧に出ない S3 のファイルだけになる。

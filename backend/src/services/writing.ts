@@ -23,6 +23,7 @@ async function toSummary(item: WritingItem): Promise<WritingSummary> {
     // ページを分ける前に保存したものは、全体で1ページ
     pageHeight: item.pageHeight ?? item.height,
     createdAt: item.createdAt,
+    updatedAt: item.updatedAt ?? null,
     imageUrl: await getPresignedUrl(DATA_BUCKET, item.imageKey),
   };
 }
@@ -60,6 +61,39 @@ export async function createWriting(userId: string, input: WritingInput): Promis
   };
   await putItem({ ...item });
   return toSummary(item);
+}
+
+/**
+ * 自分の手書き1件を、新しいタイトル・筆跡・画像で置き換える。作った日時はそのままで、更新日時を付ける。
+ * ほかの利用者のものや、ないものは null
+ */
+export async function updateWriting(
+  userId: string,
+  id: string,
+  input: WritingInput
+): Promise<WritingSummary | null> {
+  const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
+  if (!item) return null;
+
+  // S3 は同じキーに上書きする
+  await putObjectBinary(
+    DATA_BUCKET,
+    item.strokesKey,
+    new TextEncoder().encode(JSON.stringify(input.strokes)),
+    "application/json"
+  );
+  await putObjectBinary(DATA_BUCKET, item.imageKey, input.image, "image/png");
+
+  const updated: WritingItem = {
+    ...item,
+    title: input.title,
+    width: input.width,
+    height: input.height,
+    pageHeight: input.pageHeight,
+    updatedAt: new Date().toISOString(),
+  };
+  await putItem({ ...updated });
+  return toSummary(updated);
 }
 
 /** 自分の手書きの一覧（新しい順） */

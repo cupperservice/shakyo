@@ -186,6 +186,39 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    put:
+      tags: [writings]
+      summary: 自分の手書き1件を編集する
+      description: |
+        タイトル・筆跡・画像・大きさを、送ったもので置き換える（本文の形は保存と同じ。20MB まで）。
+        作った日時（createdAt）はそのままで、更新日時（updatedAt）を付ける。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWritingRequest'
+      responses:
+        '200':
+          description: 編集した
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [writing]
+                properties:
+                  writing:
+                    $ref: '#/components/schemas/WritingSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
     delete:
       tags: [writings]
       summary: 自分の手書き1件を消す
@@ -420,7 +453,7 @@ components:
 
     WritingSummary:
       type: object
-      required: [id, title, width, height, pageHeight, createdAt, imageUrl]
+      required: [id, title, width, height, pageHeight, createdAt, updatedAt, imageUrl]
       properties:
         id:
           type: string
@@ -439,6 +472,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
+          description: 最後に編集した日時。編集していなければ null
         imageUrl:
           type: string
           description: 1ページ目の画像のプリサインド URL（15分有効）

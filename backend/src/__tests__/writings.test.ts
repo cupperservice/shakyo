@@ -149,6 +149,7 @@ describe("GET /writings", () => {
       height: 400,
       pageHeight: 400,
       createdAt: expect.any(String),
+      updatedAt: null,
       imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
     });
   });
@@ -235,6 +236,92 @@ describe("GET /writings/:id", () => {
   test("ない ID や、ID の形がおかしければ 404", async () => {
     expect((await request("GET", "/writings/01JFZ8Y8Q2C3D4E5F6G7H8J9K0", tokenA)).status).toBe(404);
     expect((await request("GET", "/writings/abc", tokenA)).status).toBe(404);
+  });
+});
+
+describe("PUT /writings/:id", () => {
+  const updatedStrokes = [
+    {
+      color: "#d32f2f",
+      width: 1.5,
+      points: [
+        { x: 30, y: 500, t: 0, p: 0.4 },
+        { x: 40, y: 520, t: 20, p: 0.5 },
+      ],
+    },
+  ];
+
+  test("タイトル・筆跡・画像・大きさを置き換え、作った日時はそのままで更新日時を付ける", async () => {
+    const created = await create(tokenA);
+    const before = mockTable.get(`USER#user-a|WRITING#${created.id}`)!;
+
+    const res = await request(
+      "PUT",
+      `/writings/${created.id}`,
+      tokenA,
+      validWritingBody({ title: "  練習 2  ", height: 800, strokes: updatedStrokes })
+    );
+
+    expect(res.status).toBe(200);
+    const { writing } = await res.json();
+    expect(writing.id).toBe(created.id);
+    expect(writing.title).toBe("練習 2");
+    expect(writing.height).toBe(800);
+    expect(writing.createdAt).toBe(before.createdAt);
+    expect(writing.updatedAt).toEqual(expect.any(String));
+
+    const item = mockTable.get(`USER#user-a|WRITING#${created.id}`)!;
+    expect(item.createdAt).toBe(before.createdAt);
+    expect(item.updatedAt).toBe(writing.updatedAt);
+    expect(item.strokesKey).toBe(before.strokesKey);
+    expect(item.imageKey).toBe(before.imageKey);
+    // S3 は同じキーに上書きし、増やさない
+    expect(mockObjects.size).toBe(2);
+    const stored = mockObjects.get(`writings/user-a/${created.id}/strokes.json`)!;
+    expect(JSON.parse(new TextDecoder().decode(stored.data))).toEqual(updatedStrokes);
+
+    const detail = await (await request("GET", `/writings/${created.id}`, tokenA)).json();
+    expect(detail.writing.strokes).toEqual(updatedStrokes);
+    expect(detail.writing.updatedAt).toBe(writing.updatedAt);
+  });
+
+  test("編集していないものの updatedAt は null", async () => {
+    const created = await create(tokenA);
+    const { writing } = await (await request("GET", `/writings/${created.id}`, tokenA)).json();
+    expect(writing.updatedAt).toBeNull();
+  });
+
+  test("入力がおかしければ 400 で、元のまま残す", async () => {
+    const created = await create(tokenA);
+
+    const res = await request("PUT", `/writings/${created.id}`, tokenA, validWritingBody({ title: "" }));
+
+    expect(res.status).toBe(400);
+    const item = mockTable.get(`USER#user-a|WRITING#${created.id}`)!;
+    expect(item.title).toBe("練習 1");
+    expect(item.updatedAt).toBeUndefined();
+  });
+
+  test("ほかの利用者の手書きは書き換えられない（404）", async () => {
+    const created = await create(tokenA);
+
+    const res = await request("PUT", `/writings/${created.id}`, tokenB, validWritingBody({ title: "乗っ取り" }));
+
+    expect(res.status).toBe(404);
+    expect(mockTable.get(`USER#user-a|WRITING#${created.id}`)!.title).toBe("練習 1");
+    expect(mockTable.has(`USER#user-b|WRITING#${created.id}`)).toBe(false);
+  });
+
+  test("ない ID や、ID の形がおかしければ 404", async () => {
+    expect((await request("PUT", "/writings/01JFZ8Y8Q2C3D4E5F6G7H8J9K0", tokenA, validWritingBody())).status).toBe(404);
+    expect((await request("PUT", "/writings/abc", tokenA, validWritingBody())).status).toBe(404);
+    expect(mockTable.size).toBe(0);
+    expect(mockObjects.size).toBe(0);
+  });
+
+  test("ログインしていなければ 401", async () => {
+    const created = await create(tokenA);
+    expect((await request("PUT", `/writings/${created.id}`, null, validWritingBody())).status).toBe(401);
   });
 });
 

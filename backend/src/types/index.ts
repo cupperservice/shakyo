@@ -30,6 +30,8 @@ export interface WritingItem {
   /** 1ページの高さ。ページを分ける前に保存したもの（1ページだけ）にはない */
   pageHeight?: number;
   createdAt: string;
+  /** 最後に編集した日時。編集していなければない */
+  updatedAt?: string;
   strokesKey: string;
   imageKey: string;
 }
@@ -45,6 +47,8 @@ export interface WritingSummary {
   /** 1ページの高さ。画像は1ページ目（width × pageHeight） */
   pageHeight: number;
   createdAt: string;
+  /** 最後に編集した日時。編集していなければ null */
+  updatedAt: string | null;
   imageUrl: string;
 }
 
