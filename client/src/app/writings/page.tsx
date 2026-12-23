@@ -438,6 +438,18 @@ function WritingList({
       >
         <MenuItem
           onClick={() => {
+            const target = groupMenu.menu?.item;
+            groupMenu.close();
+            if (target) router.push(writeHref(target.id));
+          }}
+        >
+          <ListItemIcon>
+            <EditIcon fontSize="small" />
+          </ListItemIcon>
+          新規作成
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
             pendingRename.current = groupMenu.menu?.item.id ?? null;
             groupMenu.close();
           }}
