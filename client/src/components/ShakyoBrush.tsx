@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import Box from "@mui/material/Box";
-import { INK } from "@/lib/washi";
+import { SUMI_INK } from "@/lib/washi";
 
 /*
  * 「写」「経」の字形は「衡山毛筆フォント行書」（書家 青柳衡山 揮毫、Version 2.1、武蔵システム配布
@@ -178,8 +178,8 @@ export default function ShakyoBrush({ size }: { size: { xs: number; md: number }
             </defs>
             <path
               d={glyph.d}
-              fill={INK}
-              stroke={INK}
+              fill={SUMI_INK}
+              stroke={SUMI_INK}
               strokeWidth={THICKEN}
               strokeLinejoin="round"
               mask={done ? undefined : `url(#${maskId})`}

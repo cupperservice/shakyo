@@ -8,6 +8,8 @@ export const WASHI = "#f3ecdd";
 export const KINARI = "#fcf8ef";
 /** 墨 */
 export const INK = "#2b2621";
+/** 筆で書いた字の墨（茶色みのない、わずかに青みのある黒） */
+export const SUMI_INK = "#1a1a1d";
 /** 薄墨（補足の文字） */
 export const INK_SOFT = "#6b6258";
 /** 朱 */
