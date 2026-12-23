@@ -1,0 +1,46 @@
+AWSTemplateFormatVersion: '2010-09-09'
+# shakyo のテーブル（DYNAMODB_TABLE_NAME）。名前は shakyo-<環境>。データ構造は docs/dynamodb.md
+# スタックは環境ごとに分ける（shakyo-dynamodb-dev / shakyo-dynamodb-prod）。手順は docs/deploy.md
+# Description は CloudFormation で日本語が「?」に化けるので英語で書く
+Description: DynamoDB table for shakyo
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - prod
+    Description: Deployment environment
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    # スタックを消してもデータは残す
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub shakyo-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Project
+          Value: shakyo
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  TableName:
+    Value: !Ref Table
+  TableArn:
+    Value: !GetAtt Table.Arn

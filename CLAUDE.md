@@ -69,6 +69,10 @@ pnpm lint       # eslint src/
 - 要る設定: Secret `LOCALSTACK_AUTH_TOKEN`。kappaas-auth のパッケージの「Manage Actions access」で shakyo に Read
 - `e2e/` だけを変えたときは、イメージが変わらないので E2E は動かない（手元で流す）
 
+### デプロイ（`docs/deploy.md`）
+- kappaas-apps の `services/shakyo/` を Argo CD が同期する。イメージのタグを上げるのは kappaas-apps への PR
+- AWS のテーブル・バケットは `cloudformation/`（`shakyo-<env>`・`shakyo-data-bucket-<env>`）
+
 ### E2E テスト（`e2e/`）
 ```bash
 pnpm install && pnpm exec playwright install chromium   # 初回だけ
