@@ -1,149 +1,19 @@
 "use client";
-import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Alert from "@mui/material/Alert";
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Paper from "@mui/material/Paper";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
-import SaveIcon from "@mui/icons-material/Save";
-import UndoIcon from "@mui/icons-material/Undo";
-import HandwritingCanvas, { type ToolMode } from "@/components/HandwritingCanvas";
-import PenToolbar from "@/components/PenToolbar";
 import PageLayout from "@/components/PageLayout";
-import { ApiError, writingsApi } from "@/lib/api";
-import { usePenStyle } from "@/lib/pen-settings";
-import {
-  MAX_PAGES,
-  PAGE_HEIGHT,
-  PAGE_WIDTH,
-  firstPageToPngDataUrl,
-  usedPageCount,
-  type Stroke,
-} from "@/lib/handwriting";
-
-// backend の MAX_TITLE_LENGTH と同じ
-const MAX_TITLE_LENGTH = 100;
-// 元に戻せる回数。画のオブジェクトは使い回すので、1回分は配列1つの大きさですむ
-const MAX_HISTORY = 500;
-
-function WriteForm() {
-  const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  // 変える前の筆跡を積んでおき、元に戻すで1つずつ戻す（1画書く・消しゴム・全部消す、のどれも戻せる）
-  const [history, setHistory] = useState<Stroke[][]>([]);
-  const [mode, setMode] = useState<ToolMode>("pen");
-  const [pen, setPen] = usePenStyle();
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const usedPages = usedPageCount(strokes, PAGE_HEIGHT);
-
-  function changeStrokes(next: Stroke[]) {
-    setHistory((prev) => [...prev, strokes].slice(-MAX_HISTORY));
-    setStrokes(next);
-  }
-
-  function undo() {
-    const previous = history[history.length - 1];
-    if (!previous) return;
-    setHistory(history.slice(0, -1));
-    setStrokes(previous);
-  }
-
-  async function handleSave() {
-    setError(null);
-    setSaving(true);
-    try {
-      await writingsApi.create({
-        title: title.trim(),
-        width: PAGE_WIDTH,
-        // 最後の空のページは保存しない
-        height: usedPages * PAGE_HEIGHT,
-        pageHeight: PAGE_HEIGHT,
-        strokes,
-        image: firstPageToPngDataUrl(strokes, PAGE_WIDTH, PAGE_HEIGHT),
-      });
-      router.push("/writings");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存できませんでした");
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Box sx={{ display: "grid", gap: 2 }}>
-      <TextField
-        label="タイトル"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        required
-        fullWidth
-        disabled={saving}
-        slotProps={{ htmlInput: { maxLength: MAX_TITLE_LENGTH } }}
-      />
-      {/* 長く書いてスクロールしても、ボタンに手が届くよう上に留める */}
-      <Paper
-        variant="outlined"
-        sx={{
-          position: "sticky",
-          top: 0,
-          zIndex: 1,
-          p: 1,
-          display: "grid",
-          gap: 1,
-          boxShadow: "0 6px 16px rgba(40, 25, 10, 0.08)",
-        }}
-      >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <Button
-            variant="outlined"
-            startIcon={<UndoIcon />}
-            onClick={undo}
-            disabled={history.length === 0 || saving}
-          >
-            元に戻す
-          </Button>
-          <Button
-            variant="outlined"
-            color="warning"
-            startIcon={<DeleteSweepIcon />}
-            onClick={() => changeStrokes([])}
-            disabled={strokes.length === 0 || saving}
-          >
-            全部消す
-          </Button>
-          <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
-            {strokes.length === 0 ? `最大 ${MAX_PAGES} ページ` : `${usedPages} / ${MAX_PAGES} ページ`}
-          </Typography>
-          <Box sx={{ flexGrow: 1 }} />
-          <Button
-            variant="contained"
-            startIcon={<SaveIcon />}
-            onClick={handleSave}
-            disabled={!title.trim() || strokes.length === 0 || saving}
-          >
-            保存
-          </Button>
-        </Box>
-        <PenToolbar mode={mode} onModeChange={setMode} pen={pen} onPenChange={setPen} disabled={saving} />
-      </Paper>
-      {error && <Alert severity="error">{error}</Alert>}
-      <Typography variant="caption" color="text.secondary">
-        Apple Pencil（パソコンではマウス）で書き、指でスクロールします。消しゴムは、触れた画を丸ごと消します。最後のページに書くと、次のページが増えます。
-      </Typography>
-      <HandwritingCanvas strokes={strokes} onChange={changeStrokes} mode={mode} pen={pen} />
-    </Box>
-  );
-}
+import WritingEditor from "@/components/WritingEditor";
+import { writingsApi } from "@/lib/api";
 
 export default function WritePage() {
+  const router = useRouter();
   return (
     <PageLayout>
-      <WriteForm />
+      <WritingEditor
+        onSave={async (input) => {
+          await writingsApi.create(input);
+          router.push("/writings");
+        }}
+      />
     </PageLayout>
   );
 }

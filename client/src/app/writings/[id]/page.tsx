@@ -14,6 +14,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteIcon from "@mui/icons-material/Delete";
+import EditIcon from "@mui/icons-material/Edit";
 import PageLayout from "@/components/PageLayout";
 import WritingPages from "@/components/WritingPages";
 import { ApiError, writingsApi, type WritingDetail } from "@/lib/api";
@@ -56,25 +57,30 @@ function WritingView({ id }: { id: string }) {
 
   return (
     <Box sx={{ display: "grid", gap: 1 }}>
-      <Typography
-        variant="h5"
-        component="h1"
-        sx={{ fontWeight: 700, overflowWrap: "anywhere" }}
-        color={writing.title ? "text.primary" : "text.secondary"}
-      >
-        {displayTitle(writing.title)}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        {formatDateTime(writing.createdAt)}
-      </Typography>
-      <WritingPages
-        strokes={writing.strokes}
-        width={writing.width}
-        height={writing.height}
-        pageHeight={writing.pageHeight}
-      />
-      <Box sx={{ display: "flex" }}>
-        <Box sx={{ flexGrow: 1 }} />
+      {/* 長く書いたものでもスクロールせずに押せるよう、ボタンはタイトルの横に置く */}
+      <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, flexWrap: "wrap" }}>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Typography
+            variant="h5"
+            component="h1"
+            sx={{ fontWeight: 700, overflowWrap: "anywhere" }}
+            color={writing.title ? "text.primary" : "text.secondary"}
+          >
+            {displayTitle(writing.title)}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {formatDateTime(writing.createdAt)}
+            {writing.updatedAt && `（更新 ${formatDateTime(writing.updatedAt)}）`}
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          component={Link}
+          href={`/writings/${encodeURIComponent(id)}/edit`}
+          startIcon={<EditIcon />}
+        >
+          編集
+        </Button>
         <Button
           variant="outlined"
           color="error"
@@ -83,6 +89,14 @@ function WritingView({ id }: { id: string }) {
         >
           削除
         </Button>
+      </Box>
+      <Box sx={{ mt: 1 }}>
+        <WritingPages
+          strokes={writing.strokes}
+          width={writing.width}
+          height={writing.height}
+          pageHeight={writing.pageHeight}
+        />
       </Box>
       <Dialog open={confirmOpen} onClose={() => !deleting && setConfirmOpen(false)}>
         <DialogTitle>削除しますか？</DialogTitle>

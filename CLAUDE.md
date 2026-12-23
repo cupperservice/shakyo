@@ -122,10 +122,10 @@ backend/src/
 │   └── logger.ts         # 構造化JSONロギング（kakeibon と同じ）
 ├── routes/
 │   ├── auth.ts           # /auth/*（login, refresh, logout。kappaas-auth を呼ぶ）
-│   └── writings.ts       # /writings/*（一覧・保存・1件・削除）
+│   └── writings.ts       # /writings/*（一覧・保存・1件・編集・削除）
 ├── services/
 │   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）
-│   ├── writing.ts        # 手書きの保存・一覧・取得・削除（DynamoDB と S3）
+│   ├── writing.ts        # 手書きの保存・一覧・取得・編集・削除（DynamoDB と S3）
 │   ├── dynamo.ts         # DynamoDB クライアント（kakeibon から必要な関数だけ）
 │   └── s3.ts             # S3 クライアント（kakeibon から必要な関数だけ）
 ├── config/
@@ -152,12 +152,13 @@ client/src/
 │   ├── page.tsx                # トップ（写経をイメージした画面。ログインしていれば /writings へ）
 │   ├── write/                  # 手書き
 │   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え）
-│   ├── writings/[id]/          # 詳細・削除
+│   ├── writings/[id]/          # 詳細・削除（edit/ で編集）
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）
 ├── components/
 │   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き・消し、指はスクロール）
 │   ├── PenToolbar.tsx          # ペンと消しゴムの切り替え、色（6色とカラーピッカー）、太さ（細・中・太）
+│   ├── WritingEditor.tsx       # タイトルと手書きを入れる画面の本体（新規作成と編集で使う）
 │   ├── EraserIcon.tsx          # 消しゴムのアイコン（MUI にないため）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
 │   ├── WritingPages.tsx        # 保存した筆跡を全ページ描き直して見せる（詳細画面）

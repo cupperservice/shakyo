@@ -143,6 +143,8 @@ export interface WritingSummary {
   /** 1ページの高さ。画像（imageUrl）は1ページ目 */
   pageHeight: number;
   createdAt: string;
+  /** 最後に編集した日時。編集していなければ null */
+  updatedAt: string | null;
   imageUrl: string;
 }
 
@@ -150,7 +152,8 @@ export interface WritingDetail extends WritingSummary {
   strokes: Stroke[];
 }
 
-export interface CreateWritingInput {
+/** 保存・編集で送る手書き（編集では、送ったもので置き換える） */
+export interface WritingInput {
   title: string;
   width: number;
   height: number;
@@ -166,10 +169,18 @@ export const writingsApi = {
   async get(id: string): Promise<WritingDetail> {
     return (await request<{ writing: WritingDetail }>(`/writings/${encodeURIComponent(id)}`)).writing;
   },
-  async create(input: CreateWritingInput): Promise<WritingSummary> {
+  async create(input: WritingInput): Promise<WritingSummary> {
     return (
       await request<{ writing: WritingSummary }>("/writings", {
         method: "POST",
+        body: JSON.stringify(input),
+      })
+    ).writing;
+  },
+  async update(id: string, input: WritingInput): Promise<WritingSummary> {
+    return (
+      await request<{ writing: WritingSummary }>(`/writings/${encodeURIComponent(id)}`, {
+        method: "PUT",
         body: JSON.stringify(input),
       })
     ).writing;
