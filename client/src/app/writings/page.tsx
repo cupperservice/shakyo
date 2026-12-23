@@ -9,19 +9,29 @@ import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
 import CardMedia from "@mui/material/CardMedia";
 import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
 import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
+import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
+import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import GridViewIcon from "@mui/icons-material/GridView";
 import ViewListIcon from "@mui/icons-material/ViewList";
 import PageLayout from "@/components/PageLayout";
 import { ApiError, writingsApi, type WritingSummary } from "@/lib/api";
 import { displayTitle, formatDateTime } from "@/lib/format";
+import { NO_TOUCH_CALLOUT_SX, useItemMenu } from "@/lib/item-menu";
 import { useListView, type ListView } from "@/lib/list-view";
 import { KINARI } from "@/lib/washi";
 
@@ -33,8 +43,14 @@ const THUMBNAIL_SX = {
   bgcolor: KINARI,
 } as const;
 
+/** 1件にメニューを開く操作を付ける関数と、メニューを開いている1件の ID */
+interface ItemMenuProps {
+  bind: ReturnType<typeof useItemMenu<WritingSummary>>["bind"];
+  selectedId: string | null;
+}
+
 /** カードを並べる表示 */
-function WritingCards({ writings }: { writings: WritingSummary[] }) {
+function WritingCards({ writings, bind, selectedId }: { writings: WritingSummary[] } & ItemMenuProps) {
   return (
     <Box
       sx={{
@@ -44,12 +60,18 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
       }}
     >
       {writings.map((writing) => (
-        <Card key={writing.id}>
-          <CardActionArea component={Link} href={`/writings/${writing.id}`}>
+        <Card
+          key={writing.id}
+          {...bind(writing)}
+          // メニューを開いている1件は、枠を朱にして選んでいることを見せる
+          sx={{ ...NO_TOUCH_CALLOUT_SX, ...(selectedId === writing.id && { borderColor: "secondary.main" }) }}
+        >
+          <CardActionArea component={Link} href={`/writings/${writing.id}`} draggable={false}>
             <CardMedia
               component="img"
               image={writing.imageUrl}
               alt={displayTitle(writing.title)}
+              draggable={false}
               sx={{ ...THUMBNAIL_SX, borderBottom: 1, borderColor: "divider" }}
             />
             <CardContent sx={{ py: 1.5 }}>
@@ -73,7 +95,7 @@ function WritingCards({ writings }: { writings: WritingSummary[] }) {
 }
 
 /** 1行ずつ並べる表示（小さい画像・タイトル・日時） */
-function WritingRows({ writings }: { writings: WritingSummary[] }) {
+function WritingRows({ writings, bind, selectedId }: { writings: WritingSummary[] } & ItemMenuProps) {
   return (
     <Paper variant="outlined">
       <List disablePadding>
@@ -83,12 +105,16 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
             component={Link}
             href={`/writings/${writing.id}`}
             divider={index < writings.length - 1}
-            sx={{ gap: 2, py: 1.5 }}
+            selected={selectedId === writing.id}
+            draggable={false}
+            {...bind(writing)}
+            sx={{ gap: 2, py: 1.5, ...NO_TOUCH_CALLOUT_SX }}
           >
             <Box
               component="img"
               src={writing.imageUrl}
               alt={displayTitle(writing.title)}
+              draggable={false}
               sx={{
                 ...THUMBNAIL_SX,
                 width: { xs: 96, sm: 160 },
@@ -120,6 +146,27 @@ function WritingRows({ writings }: { writings: WritingSummary[] }) {
 function WritingList({ view }: { view: ListView }) {
   const [writings, setWritings] = useState<WritingSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { menu, bind, close } = useItemMenu<WritingSummary>();
+  const [deleteTarget, setDeleteTarget] = useState<WritingSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // 削除に失敗しても一覧は出したままにし、上にエラーを出す
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await writingsApi.remove(deleteTarget.id);
+      setWritings((prev) => prev?.filter((w) => w.id !== deleteTarget.id) ?? prev);
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteTarget(null);
+      setDeleteError(err instanceof ApiError ? err.message : "削除できませんでした");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     writingsApi
@@ -148,7 +195,56 @@ function WritingList({ view }: { view: ListView }) {
       </Box>
     );
   }
-  return view === "list" ? <WritingRows writings={writings} /> : <WritingCards writings={writings} />;
+  const selectedId = menu?.item.id ?? deleteTarget?.id ?? null;
+  return (
+    <>
+      {deleteError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setDeleteError(null)}>
+          {deleteError}
+        </Alert>
+      )}
+      {view === "list" ? (
+        <WritingRows writings={writings} bind={bind} selectedId={selectedId} />
+      ) : (
+        <WritingCards writings={writings} bind={bind} selectedId={selectedId} />
+      )}
+      <Menu
+        open={menu !== null}
+        onClose={close}
+        anchorReference="anchorPosition"
+        anchorPosition={menu ? { top: menu.top, left: menu.left } : undefined}
+      >
+        <MenuItem
+          onClick={() => {
+            setDeleteTarget(menu?.item ?? null);
+            close();
+          }}
+          sx={{ color: "error.main" }}
+        >
+          <ListItemIcon sx={{ color: "inherit" }}>
+            <DeleteIcon fontSize="small" />
+          </ListItemIcon>
+          削除
+        </MenuItem>
+      </Menu>
+      <Dialog open={deleteTarget !== null} onClose={() => !deleting && setDeleteTarget(null)}>
+        <DialogTitle>削除しますか？</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            「{displayTitle(deleteTarget?.title ?? null)}」を削除します。元に戻せません。
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>
+            やめる
+          </Button>
+          <Button color="error" onClick={handleDelete} disabled={deleting}>
+            削除する
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
 }
 
 export default function HomePage() {

@@ -151,8 +151,8 @@ client/src/
 │   ├── login/                  # ログイン
 │   ├── page.tsx                # トップ（写経をイメージした画面。ログインしていれば /writings へ）
 │   ├── write/                  # 手書き
-│   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え）
-│   ├── writings/[id]/          # 詳細（開いたらそのまま編集できる）・削除
+│   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え、長押し・右クリックのメニューで削除）
+│   ├── writings/[id]/          # 詳細（開いたらそのまま編集できる）
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）
 ├── components/
@@ -171,6 +171,7 @@ client/src/
     ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
+    ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作を付ける
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
     ├── washi.ts                # 和紙と墨のスタイルの色・字体・和紙のざらつき
     └── use-require-auth.ts     # ログインしていなければ /login へ移す
