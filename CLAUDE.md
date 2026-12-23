@@ -30,6 +30,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - リモートは https://github.com/cupperservice/shakyo 。ブランチを push して main 向けの PR を作り、ユーザーが GitHub でマージする（ローカルで main にマージしない）
   - マージされたら、作業ブランチにいるまま `git fetch origin main:main` で main を進めてから `git switch main` する（docker の bind mount が消えないよう、古い main には切り替えない）
 - シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める。`services/.env.auth` も）
+- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client の npm（minor・patch はまとめて1つの PR）と、Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）の PR が来る
+  - client の依存が変わる PR を取り込んだら、client のイメージを作り直す（node_modules はイメージの中にある）
 
 ## 仕様
 
