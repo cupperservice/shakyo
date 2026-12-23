@@ -21,10 +21,17 @@ const LINES = [
 const LINE_DURATION_S = 2.4;
 const LINE_GAP_S = 0.5;
 
-const reveal = keyframes`
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0 0 0 0); }
+// 1文字ずつ、墨がにじんで定まるように現す
+const CHAR_FADE_S = 0.25;
+const inkIn = keyframes`
+  from { opacity: 0; filter: blur(2px); }
+  to { opacity: 1; filter: none; }
 `;
+
+/** 行 lineIndex の書き始め（秒） */
+function lineStart(lineIndex: number): number {
+  return lineIndex * (LINE_DURATION_S + LINE_GAP_S) + 0.6;
+}
 
 const fadeIn = keyframes`
   from { opacity: 0; transform: translateY(6px); }
@@ -61,26 +68,35 @@ function CopyingPaper() {
         backgroundPosition: "0 20px",
       }}
     >
-      {LINES.map((line, i) => (
-        <Box
-          key={line}
-          aria-hidden
-          sx={{
-            fontFamily: SCRIPT,
-            fontSize: { xs: 24, sm: 32 },
-            lineHeight: "64px",
-            color: INK,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "clip",
-            clipPath: "inset(0 100% 0 0)",
-            animation: `${reveal} ${LINE_DURATION_S}s ease-in-out ${i * (LINE_DURATION_S + LINE_GAP_S) + 0.6}s forwards`,
-            "@media (prefers-reduced-motion: reduce)": { animation: "none", clipPath: "none" },
-          }}
-        >
-          {line}
-        </Box>
-      ))}
+      {LINES.map((line, i) => {
+        // 行の長さに関わらず、1行を LINE_DURATION_S で書き終える
+        const chars = Array.from(line);
+        const step = (LINE_DURATION_S - CHAR_FADE_S) / Math.max(1, chars.length - 1);
+        return (
+          <Box
+            key={line}
+            aria-hidden
+            sx={{
+              fontFamily: SCRIPT,
+              fontSize: { xs: 24, sm: 32 },
+              lineHeight: "64px",
+              color: INK,
+              whiteSpace: "nowrap",
+              // Safari でも行ごとに遅らせて動くよう、clip-path ではなく文字ごとの opacity で現す
+              "& > span": {
+                animation: `${inkIn} ${CHAR_FADE_S}s ease-out both`,
+                "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+              },
+            }}
+          >
+            {chars.map((char, j) => (
+              <span key={j} style={{ animationDelay: `${(lineStart(i) + j * step).toFixed(2)}s` }}>
+                {char}
+              </span>
+            ))}
+          </Box>
+        );
+      })}
       {/* 書き終えたところに押す朱印 */}
       <Box
         aria-hidden
