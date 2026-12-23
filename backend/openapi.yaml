@@ -536,7 +536,7 @@ components:
           type: number
           minimum: 0.5
           maximum: 20
-          description: 筆圧をかける前の線の太さ（px）。線の太さは width × (0.5 + 筆圧)
+          description: 筆圧をかける前の線の太さ（px）。線の太さは width × (0.3 + 1.4 × 筆圧)（筆圧は均してから使う）
         points:
           type: array
           minItems: 1

@@ -175,7 +175,7 @@ client/src/
 ├── context/ColorModeContext.tsx # テーマ（ライトは和紙と墨、ダークは墨の地に生成りの文字）
 └── lib/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi, groupsApi）
-    ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
+    ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、筆圧で太さが変わる線の描画（均した筆圧・曲線で補う）、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作と、引きずって移す操作を付ける

@@ -34,7 +34,7 @@ export const PEN_COLORS = [
   { label: "紫", value: "#6a1b9a" },
 ] as const;
 
-/** ツールバーで選べる太さ（筆圧をかける前。線の太さは width × (0.5 + 筆圧)） */
+/** ツールバーで選べる太さ（筆圧をかける前。線の太さは width × (0.3 + 1.4 × 筆圧)） */
 export const PEN_WIDTHS = [
   { label: "細", value: 1.5 },
   { label: "中", value: 3 },
@@ -55,9 +55,97 @@ const GUIDE_COLOR = "rgba(184, 64, 47, 0.3)";
 /** 罫線の1段の高さ */
 const GUIDE_ROW_HEIGHT = 120;
 
-/** 筆圧で線の太さを変える。マウスは筆圧が 0.5 になるので、選んだ太さのままになる */
-function lineWidth(width: number, pressure: number): number {
-  return width * (0.5 + pressure);
+/**
+ * 筆圧で線の太さを変える割合。万年筆・つけペンのように、軽く払えば細く（0.3倍）、強く押せば太く（1.7倍）なる。
+ * マウスは筆圧が 0.5 になるので、選んだ太さのままになる
+ */
+const MIN_PRESSURE_SCALE = 0.3;
+const MAX_PRESSURE_SCALE = 1.7;
+/** 筆圧を均す強さ（新しい値をどれだけ取り込むか）。小さいほど太さがゆっくり変わる */
+const PRESSURE_SMOOTHING = 0.3;
+/** 点のあいだが離れているとき、曲線で補う点の間隔（px） */
+const CURVE_STEP = 2;
+
+function pressureScale(pressure: number): number {
+  const p = Math.min(1, Math.max(0, pressure));
+  return MIN_PRESSURE_SCALE + (MAX_PRESSURE_SCALE - MIN_PRESSURE_SCALE) * p;
+}
+
+/**
+ * 1画の各点での線の半径。筆圧のぶれで太さががたつかないよう、前の点からの値で均す。
+ * 書き始めの筆圧は低いことが多いので、入りは細く、だんだん太くなる
+ */
+function strokeRadii(points: Point[], width: number): number[] {
+  let pressure = points[0]?.p ?? 0.5;
+  return points.map((point, i) => {
+    if (i > 0) pressure += (point.p - pressure) * PRESSURE_SMOOTHING;
+    return (width * pressureScale(pressure)) / 2;
+  });
+}
+
+interface Disc {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * 点を Catmull-Rom の曲線でつなぎ、CURVE_STEP ごとに補った円の並びにする。
+ * 速く書いて点がまばらになっても、角ばらずに曲がる
+ */
+function smoothDiscs(points: Point[], radii: number[]): Disc[] {
+  const discs: Disc[] = [{ x: points[0]!.x, y: points[0]!.y, r: radii[0]! }];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)]!;
+    const p1 = points[i]!;
+    const p2 = points[i + 1]!;
+    const p3 = points[Math.min(points.length - 1, i + 2)]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / CURVE_STEP));
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const curve = (a: number, b: number, c: number, d: number) =>
+        0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+      discs.push({
+        x: curve(p0.x, p1.x, p2.x, p3.x),
+        y: curve(p0.y, p1.y, p2.y, p3.y),
+        r: radii[i]! + (radii[i + 1]! - radii[i]!) * t,
+      });
+    }
+  }
+  return discs;
+}
+
+/**
+ * 半径の違う2つの円と、その両側の接線で囲んだ形（太さが変わる線の1区間）を塗る。
+ * 区間ごとに円で丸めるので、つなぎ目に段や隙間ができない
+ */
+function fillSegment(ctx: CanvasRenderingContext2D, a: Disc, b: Disc): void {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.hypot(dx, dy);
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.fill();
+  // 片方の円がもう片方を含むときは、接線がない
+  if (d <= Math.abs(a.r - b.r) || d === 0) return;
+  const ux = dx / d;
+  const uy = dy / d;
+  const s = (a.r - b.r) / d;
+  const c = Math.sqrt(1 - s * s);
+  // 円の中心から接点への向き（線の両側）
+  const v1x = ux * s - uy * c;
+  const v1y = uy * s + ux * c;
+  const v2x = ux * s + uy * c;
+  const v2y = uy * s - ux * c;
+  ctx.beginPath();
+  ctx.moveTo(a.x + a.r * v1x, a.y + a.r * v1y);
+  ctx.lineTo(b.x + b.r * v1x, b.y + b.r * v1y);
+  ctx.lineTo(b.x + b.r * v2x, b.y + b.r * v2y);
+  ctx.lineTo(a.x + a.r * v2x, a.y + a.r * v2y);
+  ctx.closePath();
+  ctx.fill();
 }
 
 /** 紙の罫線。four-line は英語のノートの4線、lined は横罫、plain は無地（backend の Ruling と同じ） */
@@ -107,36 +195,44 @@ function drawRuling(ctx: CanvasRenderingContext2D, width: number, height: number
 /** 1画を描く。座標は全ページ共通なので、ページに描くときは呼ぶ側で原点をずらしておく */
 export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
   const { points, color, width } = stroke;
-  const [first] = points;
-  if (!first) return;
+  if (points.length === 0) return;
   ctx.save();
-  ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  if (points.length === 1) {
-    // 点を打っただけの画も残す
+  const discs = smoothDiscs(points, strokeRadii(points, width));
+  const [first] = discs;
+  // 点を打っただけの画も残す
+  ctx.beginPath();
+  ctx.arc(first!.x, first!.y, first!.r, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 1; i < discs.length; i++) fillSegment(ctx, discs[i - 1]!, discs[i]!);
+  ctx.restore();
+}
+
+/**
+ * 書いている最中の1画の、最後の点（fromIndex から先）だけを描き足す。
+ * 筆圧の均し方は画の頭から数えるので、半径は画全体から求める。曲線で補うのは書き終えて描き直すときだけ
+ */
+export function drawStrokeTail(ctx: CanvasRenderingContext2D, stroke: Stroke, fromIndex: number): void {
+  const { points, color, width } = stroke;
+  if (points.length === 0) return;
+  const radii = strokeRadii(points, width);
+  const disc = (i: number): Disc => ({ x: points[i]!.x, y: points[i]!.y, r: radii[i]! });
+  ctx.save();
+  ctx.fillStyle = color;
+  if (fromIndex === 0) {
+    const first = disc(0);
     ctx.beginPath();
-    ctx.arc(first.x, first.y, lineWidth(width, first.p) / 2, 0, Math.PI * 2);
+    ctx.arc(first.x, first.y, first.r, 0, Math.PI * 2);
     ctx.fill();
-  } else {
-    for (let i = 1; i < points.length; i++) {
-      const from = points[i - 1]!;
-      const to = points[i]!;
-      ctx.lineWidth = lineWidth(width, (from.p + to.p) / 2);
-      ctx.beginPath();
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
-      ctx.stroke();
-    }
   }
+  for (let i = Math.max(1, fromIndex); i < points.length; i++) fillSegment(ctx, disc(i - 1), disc(i));
   ctx.restore();
 }
 
 /** その画が、y が top〜bottom の範囲（線の太さの分を含む）にかかるか */
 function strokeIntersects(stroke: Stroke, top: number, bottom: number): boolean {
-  // 筆圧が最大のときの太さ（width × 1.5）の分だけ広く見る
-  const margin = stroke.width * 1.5;
+  // 筆圧が最大のときの太さ（width × 1.7）の分だけ広く見る
+  const margin = stroke.width * MAX_PRESSURE_SCALE;
   return stroke.points.some((point) => point.y >= top - margin && point.y <= bottom + margin);
 }
 
@@ -151,7 +247,7 @@ function distanceToSegment(x: number, y: number, a: Point, b: Point): number {
 
 /** 消しゴム用。(x, y) から radius 以内（線の太さの分を含む）に線が通っているか */
 export function strokeHitsPoint(stroke: Stroke, x: number, y: number, radius: number): boolean {
-  const reach = radius + stroke.width * 0.75;
+  const reach = radius + (stroke.width * MAX_PRESSURE_SCALE) / 2;
   const { points } = stroke;
   if (points.length === 1) {
     return Math.hypot(x - points[0]!.x, y - points[0]!.y) <= reach;

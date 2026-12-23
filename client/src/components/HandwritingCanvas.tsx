@@ -6,7 +6,7 @@ import {
   MAX_PAGES,
   PAGE_HEIGHT,
   PAGE_WIDTH,
-  drawStroke,
+  drawStrokeTail,
   strokeHitsPoint,
   usedPageCount,
   type PenStyle,
@@ -113,13 +113,16 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
     };
   }
 
-  /** 書いている最中の線を、そのページの canvas に直接描く（1画書き終えたら全体を描き直す） */
-  function drawLive(canvas: HTMLCanvasElement, pageIndex: number, points: Point[]) {
+  /**
+   * 書いている最中の線の、fromIndex から先を、そのページの canvas に直接描き足す
+   * （1画書き終えたら全体を描き直し、そのとき点のあいだを曲線で補う）
+   */
+  function drawLive(canvas: HTMLCanvasElement, pageIndex: number, stroke: Stroke, fromIndex: number) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.save();
     ctx.translate(0, -pageIndex * PAGE_HEIGHT);
-    drawStroke(ctx, { ...pen, points });
+    drawStrokeTail(ctx, stroke, fromIndex);
     ctx.restore();
   }
 
@@ -159,8 +162,9 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
     // t は最初の1画を書き始めたときからの経過時間
     if (startTimeRef.current === null) startTimeRef.current = e.timeStamp;
     const point = toPoint(e.currentTarget, pageIndex, e);
-    currentStrokeRef.current = { ...pen, points: [point] };
-    drawLive(e.currentTarget, pageIndex, [point]);
+    const stroke = { ...pen, points: [point] };
+    currentStrokeRef.current = stroke;
+    drawLive(e.currentTarget, pageIndex, stroke, 0);
   }
 
   function handlePointerMove(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
@@ -174,13 +178,14 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
 
     const stroke = currentStrokeRef.current;
     if (!stroke) return;
+    const from = stroke.points.length;
     for (const event of coalescedEvents(e)) {
       const point = toPoint(canvas, pageIndex, event);
       const previous = stroke.points[stroke.points.length - 1]!;
       if (Math.hypot(point.x - previous.x, point.y - previous.y) < MIN_POINT_DISTANCE) continue;
       stroke.points.push(point);
-      drawLive(canvas, pageIndex, [previous, point]);
     }
+    if (stroke.points.length > from) drawLive(canvas, pageIndex, stroke, from);
   }
 
   function handlePointerUp(e: PointerEvent<HTMLCanvasElement>) {
