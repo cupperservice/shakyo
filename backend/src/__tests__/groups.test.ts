@@ -170,6 +170,39 @@ describe("PATCH /writings/:id（グループに入れる）", () => {
   });
 });
 
+describe("POST /writings（グループに入れて作る）", () => {
+  test("groupId を送ると、そのグループに入れて作る", async () => {
+    const group = await createGroup(tokenA, "詩");
+    const writing = await create(tokenA, { groupId: group.id });
+    expect(await groupIdOf(tokenA, writing.id)).toBe(group.id);
+  });
+
+  test("ないグループ・ほかの利用者のグループなら、未分類で作る", async () => {
+    const other = await createGroup(tokenB, "Bのグループ");
+    const a = await create(tokenA, { groupId: other.id });
+    const b = await create(tokenA, { groupId: "01JFZ8Y8Q2C3D4E5F6G7H8J9K0" });
+    const c = await create(tokenA, { groupId: null });
+    expect(await groupIdOf(tokenA, a.id)).toBeNull();
+    expect(await groupIdOf(tokenA, b.id)).toBeNull();
+    expect(await groupIdOf(tokenA, c.id)).toBeNull();
+    expect(mockTable.get(`USER#user-a|WRITING#${a.id}`)).not.toHaveProperty("groupId");
+  });
+
+  test("groupId の形がおかしければ 400 で、何も保存しない", async () => {
+    const res = await request("POST", "/writings", tokenA, validWritingBody({ groupId: 123 }));
+    expect(res.status).toBe(400);
+    expect(mockTable.size).toBe(0);
+  });
+
+  test("編集で groupId を送っても、グループは変えない", async () => {
+    const group = await createGroup(tokenA, "詩");
+    const writing = await create(tokenA, { groupId: group.id });
+    const res = await request("PUT", `/writings/${writing.id}`, tokenA, validWritingBody({ groupId: null }));
+    expect(res.status).toBe(200);
+    expect(await groupIdOf(tokenA, writing.id)).toBe(group.id);
+  });
+});
+
 describe("DELETE /groups/:id", () => {
   test("グループを消すと、中の手書きは消さずに未分類に戻す", async () => {
     const poems = await createGroup(tokenA, "詩");

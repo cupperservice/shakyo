@@ -46,7 +46,11 @@ async function readWritingInput(c: Context): Promise<ValidationResult<WritingInp
 writings.post("/", writingBodyLimit, async (c) => {
   const result = await readWritingInput(c);
   if (!result.ok) return c.json({ error: result.error }, 400);
-  const writing = await createWriting(c.get("userId"), result.value);
+  const userId = c.get("userId");
+  const input = result.value;
+  // 書いている間にグループが消されていても、書いたものは失わないよう未分類で保存する
+  if (input.groupId && !(await getGroup(userId, input.groupId))) delete input.groupId;
+  const writing = await createWriting(userId, input);
   return c.json({ writing }, 201);
 });
 

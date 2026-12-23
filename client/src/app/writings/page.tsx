@@ -186,13 +186,25 @@ function DragGhost({ writing, x, y }: { writing: WritingSummary; x: number; y: n
   );
 }
 
-function WritingList({ view }: { view: ListView }) {
+/** 新規作成の行き先。グループを選んでいれば、そのグループに入れて作る */
+function writeHref(filter: string): string {
+  return filter === ALL || filter === UNGROUPED ? "/write" : `/write?group=${encodeURIComponent(filter)}`;
+}
+
+function WritingList({
+  view,
+  filter,
+  setFilter,
+}: {
+  view: ListView;
+  filter: string;
+  setFilter: (filter: string) => void;
+}) {
   const [writings, setWritings] = useState<WritingSummary[] | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [error, setError] = useState<string | null>(null);
   // 削除・移動などに失敗しても一覧は出したままにし、上にエラーを出す
   const [actionError, setActionError] = useState<string | null>(null);
-  const [filter, setFilter] = useGroupFilter();
   const router = useRouter();
 
   const writingMenu = useItemMenu<WritingSummary>({ onDrop: (writing, target) => moveWriting(writing, target) });
@@ -359,7 +371,7 @@ function WritingList({ view }: { view: ListView }) {
               <Typography color="text.secondary" sx={{ mb: 2 }}>
                 まだ何も書いていません
               </Typography>
-              <Button variant="contained" component={Link} href="/write" startIcon={<EditIcon />}>
+              <Button variant="contained" component={Link} href={writeHref(activeFilter)} startIcon={<EditIcon />}>
                 書いてみる
               </Button>
             </Box>
@@ -492,6 +504,7 @@ function sortGroups(groups: Group[]): Group[] {
 
 export default function HomePage() {
   const [view, setView] = useListView();
+  const [filter, setFilter] = useGroupFilter();
   return (
     <PageLayout>
       {/* 見出しは置かず、表示の切り替えと新規作成のボタンを右に寄せる */}
@@ -510,11 +523,11 @@ export default function HomePage() {
             <ViewListIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
-        <Button variant="contained" component={Link} href="/write" startIcon={<EditIcon />}>
+        <Button variant="contained" component={Link} href={writeHref(filter)} startIcon={<EditIcon />}>
           新規作成
         </Button>
       </Box>
-      <WritingList view={view} />
+      <WritingList view={view} filter={filter} setFilter={setFilter} />
     </PageLayout>
   );
 }

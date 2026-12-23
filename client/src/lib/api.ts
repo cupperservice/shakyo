@@ -163,6 +163,8 @@ export interface WritingInput {
   height: number;
   pageHeight: number;
   ruling: Ruling;
+  /** 新しく作るときに入れるグループ。編集では使わない（グループはそのまま） */
+  groupId?: string | null;
   strokes: Stroke[];
   image: string;
 }

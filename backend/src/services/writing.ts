@@ -58,6 +58,7 @@ export async function createWriting(userId: string, input: WritingInput): Promis
     height: input.height,
     pageHeight: input.pageHeight,
     ruling: input.ruling,
+    ...(input.groupId && { groupId: input.groupId }),
     createdAt: new Date().toISOString(),
     strokesKey,
     imageKey,

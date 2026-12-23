@@ -582,6 +582,11 @@ components:
           description: 1ページの高さ（px）
         ruling:
           $ref: '#/components/schemas/Ruling'
+        groupId:
+          type: [string, 'null']
+          description: |
+            新しく作るときに入れるグループの ID（POST /writings だけ。編集では使わず、グループはそのまま）。
+            送らないか null なら未分類。自分のグループでない・もうないときは未分類で保存する
         strokes:
           type: array
           minItems: 1

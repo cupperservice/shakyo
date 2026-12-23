@@ -35,6 +35,8 @@ export interface WritingInput {
   /** 1ページの高さ。画像は1ページ目だけを描いたもの */
   pageHeight: number;
   ruling: Ruling;
+  /** 新しく作るときに入れるグループ（なければ未分類）。編集では使わない（グループはそのまま） */
+  groupId?: string;
   strokes: Stroke[];
   image: Uint8Array;
 }
@@ -135,7 +137,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "リクエストの形式が正しくありません" };
   }
-  const { title, width, height, pageHeight, ruling, strokes, image } = body as Record<string, unknown>;
+  const { title, width, height, pageHeight, ruling, groupId, strokes, image } = body as Record<string, unknown>;
 
   if (typeof title !== "string" || !title.trim()) {
     return { ok: false, error: "タイトルを入力してください" };
@@ -160,6 +162,10 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
     return { ok: false, error: "罫線が正しくありません" };
   }
 
+  if (groupId !== undefined && groupId !== null && (typeof groupId !== "string" || !isValidWritingId(groupId))) {
+    return { ok: false, error: "グループが見つかりません" };
+  }
+
   const parsedStrokes = parseStrokes(strokes);
   if (!parsedStrokes.ok) return parsedStrokes;
 
@@ -174,6 +180,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
       height: height as number,
       pageHeight,
       ruling: (ruling as Ruling | undefined) ?? DEFAULT_RULING,
+      ...(typeof groupId === "string" && { groupId }),
       strokes: parsedStrokes.value,
       image: parsedImage.value,
     },
