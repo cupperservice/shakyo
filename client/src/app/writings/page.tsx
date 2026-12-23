@@ -155,10 +155,8 @@ export default function HomePage() {
   const [view, setView] = useListView();
   return (
     <PageLayout>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700, flexGrow: 1 }}>
-          書いたもの
-        </Typography>
+      {/* 見出しは置かず、表示の切り替えと新規作成のボタンを右に寄せる */}
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 2 }}>
         <ToggleButtonGroup
           value={view}
           exclusive
