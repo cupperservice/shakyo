@@ -163,7 +163,8 @@ client/src/
 │   ├── WritingPages.tsx        # 保存した筆跡を全ページ描き直して見せる（詳細画面）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
 │   ├── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
-│   └── Seal.tsx                # ロゴの朱印「写」
+│   ├── Seal.tsx                # ロゴの朱印「写」
+│   └── ShakyoBrush.tsx         # トップの行書の「写経」（衡山毛筆フォント行書の輪郭を SVG で持つ）
 ├── context/ColorModeContext.tsx # テーマ（ライトは和紙と墨、ダークは墨の地に生成りの文字）
 └── lib/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）

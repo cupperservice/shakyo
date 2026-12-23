@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import { keyframes } from "@mui/material/styles";
+import ShakyoBrush from "@/components/ShakyoBrush";
 import { tokenManager } from "@/lib/api";
 import { INK, INK_SOFT, MINCHO, RULE, SCRIPT, VERMILION, WASHI, WASHI_TEXTURE } from "@/lib/washi";
 
@@ -157,18 +158,13 @@ function Landing() {
           sx={{
             m: 0,
             writingMode: "vertical-rl",
-            fontFamily: MINCHO,
-            fontWeight: 600,
-            fontSize: { xs: 64, md: 96 },
-            letterSpacing: "0.3em",
             lineHeight: 1,
-            color: INK,
             display: "flex",
             alignItems: "center",
-            gap: 2,
+            gap: 3,
           }}
         >
-          写経
+          <ShakyoBrush size={{ xs: 76, md: 118 }} />
           <Box
             component="span"
             sx={{
