@@ -33,7 +33,13 @@ updates:
           - minor
           - patch
 
-  # Dockerfile.dev（ベースイメージ）
+  # GitHub Actions
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Dockerfile・Dockerfile.dev（ベースイメージ）
   - package-ecosystem: docker
     directories:
       - /backend

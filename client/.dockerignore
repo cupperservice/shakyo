@@ -2,3 +2,5 @@ node_modules
 .next
 .env
 .env.*
+tsconfig.tsbuildinfo
+Dockerfile*

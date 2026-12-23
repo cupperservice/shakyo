@@ -32,7 +32,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - リモートは https://github.com/cupperservice/shakyo 。ブランチを push して main 向けの PR を作り、ユーザーが GitHub でマージする（ローカルで main にマージしない）
   - マージされたら、作業ブランチにいるまま `git fetch origin main:main` で main を進めてから `git switch main` する（docker の bind mount が消えないよう、古い main には切り替えない）
 - シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める。`services/.env.auth` も）
-- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client・e2e の npm（minor・patch はまとめて1つの PR）と、Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）の PR が来る
+- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client・e2e の npm（minor・patch はまとめて1つの PR）、Dockerfile と Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）、GitHub Actions の PR が来る
   - client の依存が変わる PR を取り込んだら、client のイメージを作り直す（node_modules はイメージの中にある）
 
 ## 仕様
@@ -60,6 +60,14 @@ pnpm dev        # Next.js 開発サーバー起動（port 3000）
 pnpm build      # next build（standalone 出力）
 pnpm lint       # eslint src/
 ```
+
+### CI（`.github/workflows/build.yaml`。kakeibon と同じ形）
+- main 向けの PR と main への push で動く。`backend/`・`client/` のツリーハッシュをイメージのタグにし、GHCR にそのタグのイメージがもうあれば何もしない
+- backend に変更があれば lint とユニットテスト、client に変更があれば lint
+- 本番用の Dockerfile（`backend/Dockerfile`・`client/Dockerfile`）でイメージを作り、LocalStack・cognito-local・kappaas-auth（`ghcr.io/cupperservice/kappaas-auth:latest`）と並べて E2E テストを流す。cognito-local の準備は `services/init-cognito.sh`（ローカルの setup-local-auth.sh と同じもの）
+- main への push で E2E が通ったら、`ghcr.io/cupperservice/shakyo-backend:<ツリーハッシュ>`・`shakyo-client:<ツリーハッシュ>` を push する
+- 要る設定: Secret `LOCALSTACK_AUTH_TOKEN`。kappaas-auth のパッケージの「Manage Actions access」で shakyo に Read
+- `e2e/` だけを変えたときは、イメージが変わらないので E2E は動かない（手元で流す）
 
 ### E2E テスト（`e2e/`）
 ```bash

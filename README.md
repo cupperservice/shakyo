@@ -87,6 +87,16 @@ backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappa
 
 テストは専用の利用者 `e2e@example.com` で行う（初回に自動で cognito-local に作る）。`user@example.com` の手書きには触れない。
 
+## CI
+
+`.github/workflows/build.yaml` が、main 向けの PR と main への push で、テストとイメージの作成を行う。
+
+1. backend の lint・ユニットテスト、client の lint（変更があった方だけ）
+2. 本番用の Dockerfile でイメージを作り、LocalStack・cognito-local・kappaas-auth と並べて E2E テストを流す
+3. main への push で E2E が通ったら、`ghcr.io/cupperservice/shakyo-backend`・`shakyo-client` に push する（タグは `backend/`・`client/` のツリーハッシュ）
+
+リポジトリの Secret `LOCALSTACK_AUTH_TOKEN` と、kappaas-auth のコンテナのパッケージを shakyo から読める設定が要る。
+
 ## Claude Code のスキル
 
 `.claude/skills/` に、Claude Code で使うスキルを置いている。

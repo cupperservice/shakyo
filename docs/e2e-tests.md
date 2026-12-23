@@ -14,6 +14,7 @@
 2. 初回だけ `cd e2e && pnpm install && pnpm exec playwright install chromium`。
 3. `cd e2e && pnpm test` を実行する（結果は `pnpm test:report` で見られる）。
 
+- CI（`.github/workflows/build.yaml`）では、本番用のイメージ（backend・client）と LocalStack・cognito-local・kappaas-auth のコンテナを並べ、同じテストを流す。`services/.env.auth` は `services/init-cognito.sh` が作る。失敗したときは Playwright のレポートを artifact に残す
 - 接続先は環境変数で変えられる: `CLIENT_URL`（既定 `http://localhost:3000`）、`BACKEND_URL`（既定 `http://localhost:8080`）、`COGNITO_ENDPOINT`（既定 `http://localhost:9229`）
 - テストは1つずつ順番に動かす（`workers: 1`）。各テストの前にテスト用の利用者のデータを消すため、並列にすると取り合って失敗する
 
