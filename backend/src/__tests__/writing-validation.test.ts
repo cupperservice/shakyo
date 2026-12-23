@@ -32,6 +32,24 @@ describe("validateWritingInput", () => {
     expect(result.value.image[0]).toBe(0x89);
   });
 
+  test("罫線（four-line・lined・plain）を受け付ける", () => {
+    for (const ruling of ["four-line", "lined", "plain"]) {
+      const result = validateWritingInput(validWritingBody({ ruling }));
+      expect(result.ok && result.value.ruling).toBe(ruling);
+    }
+  });
+
+  test("罫線を送ってこなければ（罫線を選べるようにする前の画面）、4線にする", () => {
+    const result = validateWritingInput(validWritingBody({ ruling: undefined }));
+    expect(result.ok && result.value.ruling).toBe("four-line");
+  });
+
+  test("知らない罫線なら断る", () => {
+    for (const ruling of ["grid", "", null, 1]) {
+      expect(expectError(validWritingBody({ ruling }))).toBe("罫線が正しくありません");
+    }
+  });
+
   test("知らない項目（以前のお手本の英文 text など）は無視する", () => {
     const result = validateWritingInput(validWritingBody({ text: "The quick brown fox" }));
     expect(result.ok).toBe(true);

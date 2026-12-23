@@ -1,5 +1,5 @@
 import { ulid } from "ulid";
-import { normalizeStoredStroke, type WritingInput } from "../config/writing-validation.js";
+import { DEFAULT_RULING, normalizeStoredStroke, type WritingInput } from "../config/writing-validation.js";
 import type { Stroke, WritingDetail, WritingItem, WritingSummary } from "../types/index.js";
 import { deleteItem, getItem, putItem, query } from "./dynamo.js";
 import { DATA_BUCKET, deleteObjects, getObjectBinary, getPresignedUrl, putObjectBinary } from "./s3.js";
@@ -22,6 +22,7 @@ async function toSummary(item: WritingItem): Promise<WritingSummary> {
     height: item.height,
     // ページを分ける前に保存したものは、全体で1ページ
     pageHeight: item.pageHeight ?? item.height,
+    ruling: item.ruling ?? DEFAULT_RULING,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt ?? null,
     imageUrl: await getPresignedUrl(DATA_BUCKET, item.imageKey),
@@ -55,6 +56,7 @@ export async function createWriting(userId: string, input: WritingInput): Promis
     width: input.width,
     height: input.height,
     pageHeight: input.pageHeight,
+    ruling: input.ruling,
     createdAt: new Date().toISOString(),
     strokesKey,
     imageKey,
@@ -90,6 +92,7 @@ export async function updateWriting(
     width: input.width,
     height: input.height,
     pageHeight: input.pageHeight,
+    ruling: input.ruling,
     updatedAt: new Date().toISOString(),
   };
   await putItem({ ...updated });

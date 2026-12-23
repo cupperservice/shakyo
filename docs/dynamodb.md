@@ -17,6 +17,7 @@
 | `width` | N | canvas の幅（px） |
 | `height` | N | 全ページを合わせた高さ（px。`pageHeight` の倍数） |
 | `pageHeight` | N | 1ページの高さ（px）。ページを分ける前に保存したものにはなく、全体で1ページ（`height` と同じ）として扱う |
+| `ruling` | S | 罫線（`four-line` 4線・`lined` 横罫・`plain` 無地）。罫線を選べるようにする前に保存したものにはなく、4線として扱う |
 | `createdAt` | S | 保存した日時（ISO 8601） |
 | `updatedAt` | S | 最後に編集した日時（ISO 8601）。編集していなければない |
 | `strokesKey` | S | 筆跡の S3 のキー |

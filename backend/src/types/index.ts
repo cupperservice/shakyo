@@ -18,6 +18,9 @@ export interface Stroke {
   points: Point[];
 }
 
+/** 紙の罫線。four-line は英語のノートの4線、lined は横罫、plain は無地 */
+export type Ruling = "four-line" | "lined" | "plain";
+
 /** DynamoDB に置く手書き1件（PK=USER#{userId}, SK=WRITING#{id}） */
 export interface WritingItem {
   PK: string;
@@ -29,6 +32,8 @@ export interface WritingItem {
   height: number;
   /** 1ページの高さ。ページを分ける前に保存したもの（1ページだけ）にはない */
   pageHeight?: number;
+  /** 罫線。罫線を選べるようにする前に保存したもの（4線）にはない */
+  ruling?: Ruling;
   createdAt: string;
   /** 最後に編集した日時。編集していなければない */
   updatedAt?: string;
@@ -46,6 +51,8 @@ export interface WritingSummary {
   height: number;
   /** 1ページの高さ。画像は1ページ目（width × pageHeight） */
   pageHeight: number;
+  /** 罫線。罫線を選べるようにする前に保存したものは four-line */
+  ruling: Ruling;
   createdAt: string;
   /** 最後に編集した日時。編集していなければ null */
   updatedAt: string | null;

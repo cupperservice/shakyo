@@ -8,6 +8,7 @@ export function validWritingBody(overrides: Record<string, unknown> = {}): Recor
     width: 800,
     height: 400,
     pageHeight: 400,
+    ruling: "lined",
     strokes: [
       {
         color: "#1565c0",

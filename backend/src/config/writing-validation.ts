@@ -1,4 +1,4 @@
-import type { Point, Stroke } from "../types/index.js";
+import type { Point, Ruling, Stroke } from "../types/index.js";
 
 export const MAX_TITLE_LENGTH = 100;
 /** 幅と1ページの高さの上限（px） */
@@ -23,6 +23,10 @@ const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 // ulid が作る ID（Crockford base32 の26文字）
 const WRITING_ID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
+export const RULINGS: readonly Ruling[] = ["four-line", "lined", "plain"];
+/** 罫線を送ってこないとき（罫線を選べるようにする前の画面）は、それまでと同じ4線にする */
+export const DEFAULT_RULING: Ruling = "four-line";
+
 export interface WritingInput {
   title: string;
   width: number;
@@ -30,6 +34,7 @@ export interface WritingInput {
   height: number;
   /** 1ページの高さ。画像は1ページ目だけを描いたもの */
   pageHeight: number;
+  ruling: Ruling;
   strokes: Stroke[];
   image: Uint8Array;
 }
@@ -130,7 +135,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "リクエストの形式が正しくありません" };
   }
-  const { title, width, height, pageHeight, strokes, image } = body as Record<string, unknown>;
+  const { title, width, height, pageHeight, ruling, strokes, image } = body as Record<string, unknown>;
 
   if (typeof title !== "string" || !title.trim()) {
     return { ok: false, error: "タイトルを入力してください" };
@@ -151,6 +156,10 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
     return { ok: false, error: `ページは${MAX_PAGES}ページまでにしてください` };
   }
 
+  if (ruling !== undefined && !RULINGS.includes(ruling as Ruling)) {
+    return { ok: false, error: "罫線が正しくありません" };
+  }
+
   const parsedStrokes = parseStrokes(strokes);
   if (!parsedStrokes.ok) return parsedStrokes;
 
@@ -164,6 +173,7 @@ export function validateWritingInput(body: unknown): ValidationResult<WritingInp
       width,
       height: height as number,
       pageHeight,
+      ruling: (ruling as Ruling | undefined) ?? DEFAULT_RULING,
       strokes: parsedStrokes.value,
       image: parsedImage.value,
     },

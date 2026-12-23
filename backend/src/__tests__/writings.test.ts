@@ -148,6 +148,7 @@ describe("GET /writings", () => {
       width: 800,
       height: 400,
       pageHeight: 400,
+      ruling: "lined",
       createdAt: expect.any(String),
       updatedAt: null,
       imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
@@ -193,6 +194,26 @@ describe("GET /writings", () => {
 });
 
 describe("GET /writings/:id", () => {
+  test("罫線を選べるようにする前に保存したもの（ruling がない）は four-line で返す", async () => {
+    const id = "01JFZ8Y8Q2C3D4E5F6G7H8J9K1";
+    mockTable.set(`USER#user-a|WRITING#${id}`, {
+      PK: "USER#user-a",
+      SK: `WRITING#${id}`,
+      id,
+      title: "前の手書き",
+      width: 1200,
+      height: 1680,
+      pageHeight: 1680,
+      createdAt: "2026-12-22T00:00:00.000Z",
+      strokesKey: `writings/user-a/${id}/strokes.json`,
+      imageKey: `writings/user-a/${id}/image.png`,
+    });
+
+    const { writing } = await (await request("GET", `/writings/${id}`, tokenA)).json();
+
+    expect(writing.ruling).toBe("four-line");
+  });
+
   test("色と太さを選べるようにする前の筆跡（点の配列だけ）も、黒・中のペンの形で返す", async () => {
     const id = "01JFZ8Y8Q2C3D4E5F6G7H8J9K0";
     const points = [{ x: 1, y: 2, t: 0, p: 0.5 }];
@@ -259,7 +280,7 @@ describe("PUT /writings/:id", () => {
       "PUT",
       `/writings/${created.id}`,
       tokenA,
-      validWritingBody({ title: "  練習 2  ", height: 800, strokes: updatedStrokes })
+      validWritingBody({ title: "  練習 2  ", height: 800, ruling: "plain", strokes: updatedStrokes })
     );
 
     expect(res.status).toBe(200);
@@ -267,12 +288,14 @@ describe("PUT /writings/:id", () => {
     expect(writing.id).toBe(created.id);
     expect(writing.title).toBe("練習 2");
     expect(writing.height).toBe(800);
+    expect(writing.ruling).toBe("plain");
     expect(writing.createdAt).toBe(before.createdAt);
     expect(writing.updatedAt).toEqual(expect.any(String));
 
     const item = mockTable.get(`USER#user-a|WRITING#${created.id}`)!;
     expect(item.createdAt).toBe(before.createdAt);
     expect(item.updatedAt).toBe(writing.updatedAt);
+    expect(item.ruling).toBe("plain");
     expect(item.strokesKey).toBe(before.strokesKey);
     expect(item.imageKey).toBe(before.imageKey);
     // S3 は同じキーに上書きし、増やさない
