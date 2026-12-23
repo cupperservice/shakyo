@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
@@ -22,18 +22,22 @@ import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
+import Portal from "@mui/material/Portal";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
+import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
 import DeleteIcon from "@mui/icons-material/Delete";
+import DriveFileRenameOutlineIcon from "@mui/icons-material/DriveFileRenameOutline";
 import EditIcon from "@mui/icons-material/Edit";
 import GridViewIcon from "@mui/icons-material/GridView";
 import ViewListIcon from "@mui/icons-material/ViewList";
+import GroupTree, { ALL, UNGROUPED } from "@/components/GroupTree";
 import PageLayout from "@/components/PageLayout";
-import { ApiError, writingsApi, type WritingSummary } from "@/lib/api";
+import { ApiError, groupsApi, writingsApi, type Group, type WritingSummary } from "@/lib/api";
 import { displayTitle, formatDateTime } from "@/lib/format";
 import { NO_TOUCH_CALLOUT_SX, useItemMenu } from "@/lib/item-menu";
-import { useListView, type ListView } from "@/lib/list-view";
+import { useGroupFilter, useListView, type ListView } from "@/lib/list-view";
 import { KINARI } from "@/lib/washi";
 
 // 画像は1ページ目（縦長）なので、書き始めの上の方を横長の枠で見せる
@@ -51,7 +55,11 @@ interface ItemMenuProps {
 }
 
 /** カードを並べる表示 */
-function WritingCards({ writings, bind, selectedId }: { writings: WritingSummary[] } & ItemMenuProps) {
+const WritingCards = memo(function WritingCards({
+  writings,
+  bind,
+  selectedId,
+}: { writings: WritingSummary[] } & ItemMenuProps) {
   return (
     <Box
       sx={{
@@ -93,10 +101,14 @@ function WritingCards({ writings, bind, selectedId }: { writings: WritingSummary
       ))}
     </Box>
   );
-}
+});
 
 /** 1行ずつ並べる表示（小さい画像・タイトル・日時） */
-function WritingRows({ writings, bind, selectedId }: { writings: WritingSummary[] } & ItemMenuProps) {
+const WritingRows = memo(function WritingRows({
+  writings,
+  bind,
+  selectedId,
+}: { writings: WritingSummary[] } & ItemMenuProps) {
   return (
     <Paper variant="outlined">
       <List disablePadding>
@@ -142,40 +154,150 @@ function WritingRows({ writings, bind, selectedId }: { writings: WritingSummary[
       </List>
     </Paper>
   );
+});
+
+/** 引きずっている文章の札。指・ポインターの右下について動く */
+function DragGhost({ writing, x, y }: { writing: WritingSummary; x: number; y: number }) {
+  return (
+    <Portal>
+      <Paper
+        elevation={6}
+        sx={{
+          position: "fixed",
+          left: x + 12,
+          top: y + 12,
+          zIndex: (theme) => theme.zIndex.tooltip,
+          pointerEvents: "none",
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+          px: 1.5,
+          py: 0.75,
+          maxWidth: 260,
+          borderColor: "secondary.main",
+        }}
+      >
+        <ArticleOutlinedIcon fontSize="small" color="secondary" />
+        <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+          {displayTitle(writing.title)}
+        </Typography>
+      </Paper>
+    </Portal>
+  );
 }
 
 function WritingList({ view }: { view: ListView }) {
   const [writings, setWritings] = useState<WritingSummary[] | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // 削除・移動などに失敗しても一覧は出したままにし、上にエラーを出す
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [filter, setFilter] = useGroupFilter();
   const router = useRouter();
-  const { menu, bind, close } = useItemMenu<WritingSummary>();
+
+  const writingMenu = useItemMenu<WritingSummary>({ onDrop: (writing, target) => moveWriting(writing, target) });
+  const groupMenu = useItemMenu<Group>();
   const [deleteTarget, setDeleteTarget] = useState<WritingSummary | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  // 削除に失敗しても一覧は出したままにし、上にエラーを出す
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteGroupTarget, setDeleteGroupTarget] = useState<Group | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const pendingRename = useRef<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function fail(err: unknown, fallback: string) {
+    setActionError(err instanceof ApiError ? err.message : fallback);
+  }
+
+  async function moveWriting(writing: WritingSummary, target: string) {
+    const groupId = target === UNGROUPED ? null : target;
+    if ((writing.groupId ?? null) === groupId) return;
+    // 先に画面を変え、失敗したら戻す
+    const setGroup = (value: string | null) =>
+      setWritings((prev) => prev?.map((w) => (w.id === writing.id ? { ...w, groupId: value } : w)) ?? prev);
+    setGroup(groupId);
+    setActionError(null);
+    try {
+      await writingsApi.move(writing.id, groupId);
+    } catch (err) {
+      setGroup(writing.groupId);
+      fail(err, "移せませんでした");
+    }
+  }
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    setDeleting(true);
-    setDeleteError(null);
+    setBusy(true);
+    setActionError(null);
     try {
       await writingsApi.remove(deleteTarget.id);
       setWritings((prev) => prev?.filter((w) => w.id !== deleteTarget.id) ?? prev);
-      setDeleteTarget(null);
     } catch (err) {
-      setDeleteTarget(null);
-      setDeleteError(err instanceof ApiError ? err.message : "削除できませんでした");
+      fail(err, "削除できませんでした");
     } finally {
-      setDeleting(false);
+      setDeleteTarget(null);
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateGroup(name: string) {
+    setActionError(null);
+    try {
+      const group = await groupsApi.create(name);
+      setGroups((prev) => sortGroups([...prev, group]));
+    } catch (err) {
+      fail(err, "グループを作れませんでした");
+    }
+  }
+
+  async function handleRenameGroup(group: Group, name: string) {
+    setRenamingId(null);
+    setActionError(null);
+    try {
+      const renamed = await groupsApi.rename(group.id, name);
+      setGroups((prev) => sortGroups(prev.map((g) => (g.id === group.id ? renamed : g))));
+    } catch (err) {
+      fail(err, "名前を変えられませんでした");
+    }
+  }
+
+  async function handleDeleteGroup() {
+    const group = deleteGroupTarget;
+    if (!group) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await groupsApi.remove(group.id);
+      setGroups((prev) => prev.filter((g) => g.id !== group.id));
+      // 中の文章は未分類に戻る
+      setWritings((prev) => prev?.map((w) => (w.groupId === group.id ? { ...w, groupId: null } : w)) ?? prev);
+      if (filter === group.id) setFilter(ALL);
+    } catch (err) {
+      fail(err, "グループを削除できませんでした");
+    } finally {
+      setDeleteGroupTarget(null);
+      setBusy(false);
     }
   }
 
   useEffect(() => {
-    writingsApi
-      .list()
-      .then(setWritings)
+    Promise.all([writingsApi.list(), groupsApi.list()])
+      .then(([w, g]) => {
+        setWritings(w);
+        setGroups(g);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "読み込めませんでした"));
   }, []);
+
+  // 選んでいたグループがもうなければ、すべてを出す
+  const activeFilter =
+    filter === ALL || filter === UNGROUPED || groups.some((g) => g.id === filter) ? filter : ALL;
+  // 引きずっている間（指を動かすたび）に一覧を描き直さないよう、同じ配列を使い回す
+  const shown = useMemo(() => {
+    if (!writings || activeFilter === ALL) return writings ?? [];
+    const groupIds = new Set(groups.map((g) => g.id));
+    return writings.filter(
+      (w) => (w.groupId && groupIds.has(w.groupId) ? w.groupId : UNGROUPED) === activeFilter
+    );
+  }, [writings, groups, activeFilter]);
 
   if (error) return <Alert severity="error">{error}</Alert>;
   if (!writings) {
@@ -185,41 +307,85 @@ function WritingList({ view }: { view: ListView }) {
       </Box>
     );
   }
-  if (writings.length === 0) {
-    return (
-      <Box sx={{ textAlign: "center", py: 8 }}>
-        <Typography color="text.secondary" sx={{ mb: 2 }}>
-          まだ何も書いていません
-        </Typography>
-        <Button variant="contained" component={Link} href="/write" startIcon={<EditIcon />}>
-          書いてみる
-        </Button>
-      </Box>
-    );
-  }
-  const selectedId = menu?.item.id ?? deleteTarget?.id ?? null;
+
+  const writingDrag = writingMenu.drag;
+  const activeWritingId = writingMenu.menu?.item.id ?? writingDrag?.item.id ?? deleteTarget?.id ?? null;
+  const activeGroupId = groupMenu.menu?.item.id ?? deleteGroupTarget?.id ?? null;
+
   return (
     <>
-      {deleteError && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setDeleteError(null)}>
-          {deleteError}
+      {actionError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError(null)}>
+          {actionError}
         </Alert>
       )}
-      {view === "list" ? (
-        <WritingRows writings={writings} bind={bind} selectedId={selectedId} />
-      ) : (
-        <WritingCards writings={writings} bind={bind} selectedId={selectedId} />
-      )}
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: { xs: "column", sm: "row" },
+          alignItems: { xs: "stretch", sm: "flex-start" },
+          gap: 3,
+        }}
+      >
+        <Box
+          component="nav"
+          aria-label="グループ"
+          sx={{
+            width: { sm: 220, md: 250 },
+            flexShrink: 0,
+            position: { sm: "sticky" },
+            top: { sm: 16 },
+          }}
+        >
+          <GroupTree
+            groups={groups}
+            writings={writings}
+            filter={activeFilter}
+            onFilterChange={setFilter}
+            dropOver={writingDrag?.phase === "dragging" ? writingDrag.over : null}
+            writingBind={writingMenu.bind}
+            groupBind={groupMenu.bind}
+            activeWritingId={activeWritingId}
+            activeGroupId={activeGroupId}
+            renamingId={renamingId}
+            onRename={handleRenameGroup}
+            onRenameEnd={() => setRenamingId(null)}
+            onCreate={handleCreateGroup}
+          />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {writings.length === 0 ? (
+            <Box sx={{ textAlign: "center", py: 8 }}>
+              <Typography color="text.secondary" sx={{ mb: 2 }}>
+                まだ何も書いていません
+              </Typography>
+              <Button variant="contained" component={Link} href="/write" startIcon={<EditIcon />}>
+                書いてみる
+              </Button>
+            </Box>
+          ) : shown.length === 0 ? (
+            <Typography color="text.secondary" sx={{ textAlign: "center", py: 8 }}>
+              {activeFilter === UNGROUPED ? "未分類の文章はありません" : "このグループにはまだ文章がありません"}
+            </Typography>
+          ) : view === "list" ? (
+            <WritingRows writings={shown} bind={writingMenu.bind} selectedId={activeWritingId} />
+          ) : (
+            <WritingCards writings={shown} bind={writingMenu.bind} selectedId={activeWritingId} />
+          )}
+        </Box>
+      </Box>
+      {writingDrag && <DragGhost writing={writingDrag.item} x={writingDrag.x} y={writingDrag.y} />}
+
       <Menu
-        open={menu !== null}
-        onClose={close}
+        open={writingMenu.menu !== null}
+        onClose={writingMenu.close}
         anchorReference="anchorPosition"
-        anchorPosition={menu ? { top: menu.top, left: menu.left } : undefined}
+        anchorPosition={writingMenu.menu ? { top: writingMenu.menu.top, left: writingMenu.menu.left } : undefined}
       >
         <MenuItem
           onClick={() => {
-            const target = menu?.item;
-            close();
+            const target = writingMenu.menu?.item;
+            writingMenu.close();
             if (target) router.push(`/writings/${encodeURIComponent(target.id)}`);
           }}
         >
@@ -230,8 +396,8 @@ function WritingList({ view }: { view: ListView }) {
         </MenuItem>
         <MenuItem
           onClick={() => {
-            setDeleteTarget(menu?.item ?? null);
-            close();
+            setDeleteTarget(writingMenu.menu?.item ?? null);
+            writingMenu.close();
           }}
           sx={{ color: "error.main" }}
         >
@@ -241,7 +407,49 @@ function WritingList({ view }: { view: ListView }) {
           削除
         </MenuItem>
       </Menu>
-      <Dialog open={deleteTarget !== null} onClose={() => !deleting && setDeleteTarget(null)}>
+
+      <Menu
+        open={groupMenu.menu !== null}
+        onClose={groupMenu.close}
+        // メニューが開いている間はフォーカスがメニューに閉じ込められるので、名前を入れる欄は閉じ終わってから出す
+        disableRestoreFocus
+        slotProps={{
+          transition: {
+            onExited: () => {
+              if (pendingRename.current) setRenamingId(pendingRename.current);
+              pendingRename.current = null;
+            },
+          },
+        }}
+        anchorReference="anchorPosition"
+        anchorPosition={groupMenu.menu ? { top: groupMenu.menu.top, left: groupMenu.menu.left } : undefined}
+      >
+        <MenuItem
+          onClick={() => {
+            pendingRename.current = groupMenu.menu?.item.id ?? null;
+            groupMenu.close();
+          }}
+        >
+          <ListItemIcon>
+            <DriveFileRenameOutlineIcon fontSize="small" />
+          </ListItemIcon>
+          名前を変える
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setDeleteGroupTarget(groupMenu.menu?.item ?? null);
+            groupMenu.close();
+          }}
+          sx={{ color: "error.main" }}
+        >
+          <ListItemIcon sx={{ color: "inherit" }}>
+            <DeleteIcon fontSize="small" />
+          </ListItemIcon>
+          削除
+        </MenuItem>
+      </Menu>
+
+      <Dialog open={deleteTarget !== null} onClose={() => !busy && setDeleteTarget(null)}>
         <DialogTitle>削除しますか？</DialogTitle>
         <DialogContent>
           <DialogContentText>
@@ -249,16 +457,37 @@ function WritingList({ view }: { view: ListView }) {
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>
+          <Button onClick={() => setDeleteTarget(null)} disabled={busy}>
             やめる
           </Button>
-          <Button color="error" onClick={handleDelete} disabled={deleting}>
+          <Button color="error" onClick={handleDelete} disabled={busy}>
+            削除する
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={deleteGroupTarget !== null} onClose={() => !busy && setDeleteGroupTarget(null)}>
+        <DialogTitle>グループを削除しますか？</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            グループ「{deleteGroupTarget?.name}」を削除します。中の文章は削除せず、未分類に戻します。
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteGroupTarget(null)} disabled={busy}>
+            やめる
+          </Button>
+          <Button color="error" onClick={handleDeleteGroup} disabled={busy}>
             削除する
           </Button>
         </DialogActions>
       </Dialog>
     </>
   );
+}
+
+function sortGroups(groups: Group[]): Group[] {
+  return [...groups].sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }
 
 export default function HomePage() {

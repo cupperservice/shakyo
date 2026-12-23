@@ -28,3 +28,22 @@ export function useListView(): [ListView, (view: ListView) => void] {
 
   return [view, changeView];
 }
+
+const GROUP_FILTER_KEY = "writingListGroup";
+
+/** 一覧の左のツリーで選んでいるもの（all・none・グループの ID）を、次に開いたときも同じになるよう残す */
+export function useGroupFilter(): [string, (filter: string) => void] {
+  const [filter, setFilter] = useState("all");
+
+  useEffect(() => {
+    const saved = localStorage.getItem(GROUP_FILTER_KEY);
+    if (saved) setFilter(saved);
+  }, []);
+
+  function changeFilter(next: string) {
+    setFilter(next);
+    localStorage.setItem(GROUP_FILTER_KEY, next);
+  }
+
+  return [filter, changeFilter];
+}

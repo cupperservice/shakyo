@@ -122,14 +122,17 @@ backend/src/
 │   └── logger.ts         # 構造化JSONロギング（kakeibon と同じ）
 ├── routes/
 │   ├── auth.ts           # /auth/*（login, refresh, logout。kappaas-auth を呼ぶ）
-│   └── writings.ts       # /writings/*（一覧・保存・1件・編集・削除）
+│   ├── writings.ts       # /writings/*（一覧・保存・1件・編集・グループへの移動・削除）
+│   └── groups.ts         # /groups/*（グループの一覧・作成・名前の変更・削除）
 ├── services/
 │   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）
-│   ├── writing.ts        # 手書きの保存・一覧・取得・編集・削除（DynamoDB と S3）
+│   ├── writing.ts        # 手書きの保存・一覧・取得・編集・グループへの移動・削除（DynamoDB と S3）
+│   ├── group.ts          # グループ（1段だけ）。消すときは中の手書きを未分類に戻す
 │   ├── dynamo.ts         # DynamoDB クライアント（kakeibon から必要な関数だけ）
 │   └── s3.ts             # S3 クライアント（kakeibon から必要な関数だけ）
 ├── config/
-│   └── writing-validation.ts # 手書きの入力検証（上限、PNG の確認、ID の形）
+│   ├── writing-validation.ts # 手書きの入力検証（上限、PNG の確認、ID の形）
+│   └── group-validation.ts   # グループの名前・移動先の検証、グループの数の上限
 ├── lib/
 │   ├── env.ts            # 環境変数、サービス名 shakyo、必要なロール user
 │   └── client-ip.ts      # 利用者の IP（kappaas-auth と同じ考え方）
@@ -139,7 +142,8 @@ backend/src/
 │   ├── auth-middleware.test.ts
 │   ├── auth-routes.test.ts
 │   ├── writing-validation.test.ts
-│   └── writings.test.ts
+│   ├── writings.test.ts
+│   └── groups.test.ts
 └── types/index.ts        # 共通型定義（Point, Stroke, WritingItem など）
 ```
 
@@ -151,7 +155,7 @@ client/src/
 │   ├── login/                  # ログイン
 │   ├── page.tsx                # トップ（写経をイメージした画面。ログインしていれば /writings へ）
 │   ├── write/                  # 手書き
-│   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え、長押し・右クリックのメニューで編集・削除）
+│   ├── writings/page.tsx       # 一覧（左にグループのツリー、カード表示・リスト表示の切り替え、長押し・右クリックのメニューで編集・削除、引きずってグループへ移す）
 │   ├── writings/[id]/          # 詳細（開いたらそのまま編集できる）
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）
@@ -163,18 +167,19 @@ client/src/
 │   ├── WritingEditor.tsx       # タイトルと手書きを入れる画面の本体（新規作成と詳細で使う）
 │   ├── EraserIcon.tsx          # 消しゴムのアイコン（MUI にないため）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
+│   ├── GroupTree.tsx           # 一覧の左のツリー（すべて・未分類・グループ。開くと中の文章、引きずった文章の置き場所）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
 │   ├── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
 │   ├── Seal.tsx                # ロゴの朱印「写」
 │   └── ShakyoBrush.tsx         # トップの行書の「写経」（衡山毛筆フォント行書の輪郭を SVG で持つ）
 ├── context/ColorModeContext.tsx # テーマ（ライトは和紙と墨、ダークは墨の地に生成りの文字）
 └── lib/
-    ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi）
+    ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi, groupsApi）
     ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
-    ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作を付ける
-    ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
+    ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作と、引きずって移す操作を付ける
+    ├── list-view.ts            # 一覧の表示の形（カード・リスト）とツリーで選んだものを localStorage に残す
     ├── ruling-settings.ts      # 最後に選んだ罫線を localStorage に残す（新規作成の最初の罫線）
     ├── washi.ts                # 和紙と墨のスタイルの色・字体・和紙のざらつき
     └── use-require-auth.ts     # ログインしていなければ /login へ移す

@@ -147,6 +147,8 @@ export interface WritingSummary {
   createdAt: string;
   /** 最後に編集した日時。編集していなければ null */
   updatedAt: string | null;
+  /** 入っているグループの ID。未分類なら null */
+  groupId: string | null;
   imageUrl: string;
 }
 
@@ -188,7 +190,47 @@ export const writingsApi = {
       })
     ).writing;
   },
+  /** グループに入れる（null なら未分類に戻す）。更新日時は変わらない */
+  async move(id: string, groupId: string | null): Promise<WritingSummary> {
+    return (
+      await request<{ writing: WritingSummary }>(`/writings/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ groupId }),
+      })
+    ).writing;
+  },
   async remove(id: string): Promise<void> {
     await request<void>(`/writings/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+};
+
+/** 手書きをまとめるグループ（1段だけ） */
+export interface Group {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export const groupsApi = {
+  /** 名前順 */
+  async list(): Promise<Group[]> {
+    return (await request<{ groups: Group[] }>("/groups")).groups;
+  },
+  async create(name: string): Promise<Group> {
+    return (
+      await request<{ group: Group }>("/groups", { method: "POST", body: JSON.stringify({ name }) })
+    ).group;
+  },
+  async rename(id: string, name: string): Promise<Group> {
+    return (
+      await request<{ group: Group }>(`/groups/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      })
+    ).group;
+  },
+  /** 中の手書きは未分類に戻る */
+  async remove(id: string): Promise<void> {
+    await request<void>(`/groups/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
 };
