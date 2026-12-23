@@ -12,8 +12,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 1. **テストを追加・修正する**
    - unit test: `backend/src/__tests__/` に、変更した処理のテストを追加・修正する（Vitest）。
+   - e2e test: `e2e/tests/` に、画面や API の動きが変わる部分のテストを追加・修正する（Playwright）。e2e test を変えたときは [docs/e2e-tests.md](docs/e2e-tests.md) の確認内容も更新する。
 2. **テストを実行して、すべて通ることを確認する**
    - unit test: `cd backend && pnpm test`
+   - e2e test: ローカル環境（`services/` の docker-compose）を起動してから `cd e2e && pnpm test`
    - lint とビルド: `backend/` と `client/` でそれぞれ `pnpm lint`、`pnpm build`
    - 失敗したら原因を直して、再実行する。実行できなかったテストがある場合は、その理由を報告する。
 3. **仕様の変更をドキュメントに反映する**
@@ -30,12 +32,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - リモートは https://github.com/cupperservice/shakyo 。ブランチを push して main 向けの PR を作り、ユーザーが GitHub でマージする（ローカルで main にマージしない）
   - マージされたら、作業ブランチにいるまま `git fetch origin main:main` で main を進めてから `git switch main` する（docker の bind mount が消えないよう、古い main には切り替えない）
 - シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める。`services/.env.auth` も）
-- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client の npm（minor・patch はまとめて1つの PR）と、Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）の PR が来る
+- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client・e2e の npm（minor・patch はまとめて1つの PR）と、Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）の PR が来る
   - client の依存が変わる PR を取り込んだら、client のイメージを作り直す（node_modules はイメージの中にある）
 
 ## 仕様
 
 - 機能仕様: [docs/spec.md](docs/spec.md)
+- E2E テストの確認内容: [docs/e2e-tests.md](docs/e2e-tests.md)
 - API 仕様: [backend/openapi.yaml](backend/openapi.yaml)
 - DynamoDB・S3 のデータ構造: [docs/dynamodb.md](docs/dynamodb.md)
 
@@ -57,6 +60,15 @@ pnpm dev        # Next.js 開発サーバー起動（port 3000）
 pnpm build      # next build（standalone 出力）
 pnpm lint       # eslint src/
 ```
+
+### E2E テスト（`e2e/`）
+```bash
+pnpm install && pnpm exec playwright install chromium   # 初回だけ
+pnpm test         # playwright test（ローカル環境を起動しておく）
+pnpm test:ui      # playwright test --ui（UIモード）
+pnpm test:report  # playwright show-report
+```
+- テスト用の利用者 `e2e@example.com`（shakyo:user あり）を global-setup が cognito-local に作り、テストはこの利用者だけで行う（開発で使う `user@example.com` の手書きには触れない）。各テストの前に、この利用者の手書きとグループをすべて消す
 
 ### ローカル開発環境（`services/`）
 ```bash

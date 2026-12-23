@@ -74,6 +74,19 @@ backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappa
 | `pnpm build` | ビルドする |
 | `pnpm lint` | eslint で `src/` を調べる |
 
+### E2E テスト（`e2e/`）
+
+ローカル環境（`services/` の docker-compose）を起動してから動かす。確かめていることは [docs/e2e-tests.md](docs/e2e-tests.md) にまとめている。
+
+| コマンド | 内容 |
+| --- | --- |
+| `pnpm exec playwright install chromium` | テストに使う Chromium を入れる（初回だけ） |
+| `pnpm test` | Playwright で E2E テストを流す |
+| `pnpm test:ui` | UI モードで動かす |
+| `pnpm test:report` | 結果のレポートを開く |
+
+テストは専用の利用者 `e2e@example.com` で行う（初回に自動で cognito-local に作る）。`user@example.com` の手書きには触れない。
+
 ## Claude Code のスキル
 
 `.claude/skills/` に、Claude Code で使うスキルを置いている。
