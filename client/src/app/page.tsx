@@ -46,6 +46,8 @@ const stamp = keyframes`
 `;
 
 const ALL_LINES_DONE_S = LINES.length * (LINE_DURATION_S + LINE_GAP_S);
+/** 最後の行を書き終える時刻。右の「写経」もこの時刻に書き終える */
+const LAST_LINE_END_S = lineStart(LINES.length - 1) + LINE_DURATION_S;
 
 /** 英文が筆で書かれていくように見える紙（写経の料紙のような朱の罫線） */
 function CopyingPaper() {
@@ -164,7 +166,7 @@ function Landing() {
             gap: 3,
           }}
         >
-          <ShakyoBrush size={{ xs: 114, md: 177 }} />
+          <ShakyoBrush size={{ xs: 114, md: 177 }} startS={lineStart(0)} endS={LAST_LINE_END_S} />
           <Box
             component="span"
             sx={{

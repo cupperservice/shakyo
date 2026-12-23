@@ -54,9 +54,9 @@ const THICKEN = 22;
 const BRUSH_WIDTH = 125;
 
 // 書く速さと間（秒）
-const DRAW_TOTAL_S = 2.6; // 全部の画を書くのにかける時間（画の長さで分ける）
-const STROKE_GAP_S = 0.08; // 筆を離して次の画へ移る間
-const CHAR_GAP_S = 0.3; // 「写」を書き終えて「経」を書き始めるまでの間
+const STROKE_GAP_S = 0.18; // 筆を離して次の画へ移る間
+const CHAR_GAP_S = 0.5; // 「写」を書き終えて「経」を書き始めるまでの間
+const MIN_DRAW_S = 1; // 間が長すぎても、画を書く時間はこれだけは取る
 
 /** 点列を、なめらかな曲線（Catmull-Rom を3次ベジエにしたもの）の path にする */
 function smoothPath(points: readonly Point[]): string {
@@ -88,7 +88,17 @@ function easeInOut(t: number): number {
  * 行書の毛筆で縦に書いた「写経」。筆で一画ずつ、書き順どおりに書いていくように現す。
  * size は1文字の一辺。
  */
-export default function ShakyoBrush({ size }: { size: { xs: number; md: number } }) {
+export default function ShakyoBrush({
+  size,
+  startS,
+  endS,
+}: {
+  size: { xs: number; md: number };
+  /** 書き始める時刻（秒） */
+  startS: number;
+  /** 書き終える時刻（秒）。ほかの動き（トップの英文）と書き終わりをそろえるのに使う */
+  endS: number;
+}) {
   // url(#...) で参照できるよう、英数字だけにする
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const strokeRefs = useRef<(SVGPathElement | null)[][]>(GLYPHS.map(() => []));
@@ -105,16 +115,21 @@ export default function ShakyoBrush({ size }: { size: { xs: number; md: number }
     const lengths = elements.map((paths) => paths.map((p) => p.getTotalLength()));
     const totalLength = lengths.flat().reduce((sum, l) => sum + l, 0);
     const schedule: { el: SVGPathElement; length: number; start: number; duration: number }[] = [];
-    let time = 0;
+    // 書き始めから書き終わりまでの時間から、間を引いた残りを、画の長さに比例して分ける
+    const strokeCount = lengths.flat().length;
+    const gaps = STROKE_GAP_S * Math.max(0, strokeCount - 1) + CHAR_GAP_S * (elements.length - 1);
+    const drawTotal = Math.max(MIN_DRAW_S, endS - startS - gaps);
+    let time = startS;
     elements.forEach((paths, charIndex) => {
       if (charIndex > 0) time += CHAR_GAP_S;
       paths.forEach((el, i) => {
         const length = lengths[charIndex]![i]!;
-        const duration = (DRAW_TOTAL_S * length) / totalLength;
+        const duration = (drawTotal * length) / totalLength;
         schedule.push({ el, length, start: time, duration });
         el.style.strokeDasharray = `${length} ${length}`;
         el.style.strokeDashoffset = `${length}`;
-        time += duration + STROKE_GAP_S;
+        time += duration;
+        if (i < paths.length - 1) time += STROKE_GAP_S;
       });
     });
     const end = time;
@@ -137,7 +152,7 @@ export default function ShakyoBrush({ size }: { size: { xs: number; md: number }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [startS, endS]);
 
   return (
     <Box
