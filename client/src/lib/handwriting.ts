@@ -43,16 +43,16 @@ export const PEN_WIDTHS = [
 
 export const DEFAULT_PEN: PenStyle = { color: PEN_COLORS[0].value, width: PEN_WIDTHS[1].value };
 
-/** 1ページの大きさ（論理 px）。画面では幅に合わせて縮める。高さは4線14段分 */
+/** 1ページの大きさ（論理 px）。画面では幅に合わせて縮める。高さは罫線14段分 */
 export const PAGE_WIDTH = 1200;
 export const PAGE_HEIGHT = 1680;
 /** ページ数の上限（backend の MAX_PAGES と同じ） */
 export const MAX_PAGES = 20;
 
-/** 紙は生成り、4線は朱（4線は画面に見せるだけで、保存する PNG には入れない） */
+/** 紙は生成り、罫線は朱（罫線は画面に見せるだけで、保存する PNG には入れない） */
 const PAPER_COLOR = KINARI;
 const GUIDE_COLOR = "rgba(184, 64, 47, 0.3)";
-/** 英語のノートの4線の、1段の高さ */
+/** 罫線の1段の高さ */
 const GUIDE_ROW_HEIGHT = 120;
 
 /** 筆圧で線の太さを変える。マウスは筆圧が 0.5 になるので、選んだ太さのままになる */
@@ -60,15 +60,41 @@ function lineWidth(width: number, pressure: number): number {
   return width * (0.5 + pressure);
 }
 
-/** 英語のノートのような4線（上から2本目と3本目の間が小文字の高さ）を引く */
-function drawGuides(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+/** 紙の罫線。four-line は英語のノートの4線、lined は横罫、plain は無地（backend の Ruling と同じ） */
+export type Ruling = "four-line" | "lined" | "plain";
+
+export const RULINGS: readonly { value: Ruling; label: string }[] = [
+  { value: "four-line", label: "4線" },
+  { value: "lined", label: "横罫" },
+  { value: "plain", label: "無地" },
+];
+
+export const DEFAULT_RULING: Ruling = "four-line";
+
+export function isRuling(value: unknown): value is Ruling {
+  return RULINGS.some((r) => r.value === value);
+}
+
+/** 1段の中で線を引く位置（段の高さに対する割合）と、点線にする線 */
+const RULING_LINES: Record<Ruling, { at: number[]; dashed: number[] }> = {
+  // 英語のノートの4線。上から2本目は点線で、2本目と3本目の間が小文字の高さ
+  "four-line": { at: [0.2, 0.4, 0.6, 0.8], dashed: [1] },
+  // 普通のノートの横罫。1段に1本
+  lined: { at: [0.75], dashed: [] },
+  plain: { at: [], dashed: [] },
+};
+
+/** 罫線を引く */
+function drawRuling(ctx: CanvasRenderingContext2D, width: number, height: number, ruling: Ruling): void {
+  const { at, dashed } = RULING_LINES[ruling];
+  if (at.length === 0) return;
   ctx.save();
   ctx.lineWidth = 1;
   ctx.strokeStyle = GUIDE_COLOR;
   for (let top = 0; top + GUIDE_ROW_HEIGHT <= height; top += GUIDE_ROW_HEIGHT) {
-    const lines = [0.2, 0.4, 0.6, 0.8].map((r) => top + GUIDE_ROW_HEIGHT * r);
-    lines.forEach((y, i) => {
-      ctx.setLineDash(i === 1 ? [6, 6] : []);
+    at.forEach((ratio, i) => {
+      const y = top + GUIDE_ROW_HEIGHT * ratio;
+      ctx.setLineDash(dashed.includes(i) ? [6, 6] : []);
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
@@ -137,7 +163,7 @@ export function strokeHitsPoint(stroke: Stroke, x: number, y: number, radius: nu
 }
 
 /**
- * 1ページ分（紙・4線・そのページにかかる筆跡）を描く。
+ * 1ページ分（紙・罫線・そのページにかかる筆跡）を描く。
  * ctx の原点はそのページの左上にしておく。ページをまたぐ画は両方のページに描かれる。
  */
 export function renderPage(
@@ -146,13 +172,13 @@ export function renderPage(
   pageIndex: number,
   width: number,
   pageHeight: number,
-  options: { guides: boolean }
+  options: { ruling: Ruling }
 ): void {
   ctx.save();
   ctx.fillStyle = PAPER_COLOR;
   ctx.fillRect(0, 0, width, pageHeight);
   ctx.restore();
-  if (options.guides) drawGuides(ctx, width, pageHeight);
+  drawRuling(ctx, width, pageHeight, options.ruling);
 
   const top = pageIndex * pageHeight;
   ctx.save();
@@ -178,7 +204,7 @@ export function usedPageCount(strokes: Stroke[], pageHeight: number): number {
 }
 
 /**
- * 保存用の PNG（data URL）を作る。1ページ目だけを、4線を入れずに描く。
+ * 保存用の PNG（data URL）を作る。1ページ目だけを、罫線を入れずに描く。
  * iPad の Safari は大きすぎる canvas を作れないため、全ページを1枚にはしない（詳細画面は筆跡から描き直す）
  */
 export function firstPageToPngDataUrl(strokes: Stroke[], width: number, pageHeight: number): string {
@@ -187,6 +213,7 @@ export function firstPageToPngDataUrl(strokes: Stroke[], width: number, pageHeig
   canvas.height = pageHeight;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas を使えません");
-  renderPage(ctx, strokes, 0, width, pageHeight, { guides: false });
+  // 罫線は画面に出すだけで、画像には入れない
+  renderPage(ctx, strokes, 0, width, pageHeight, { ruling: "plain" });
   return canvas.toDataURL("image/png");
 }

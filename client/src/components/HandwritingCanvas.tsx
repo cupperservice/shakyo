@@ -10,6 +10,7 @@ import {
   strokeHitsPoint,
   usedPageCount,
   type PenStyle,
+  type Ruling,
   type Point,
   type Stroke,
 } from "@/lib/handwriting";
@@ -23,6 +24,8 @@ interface Props {
   onChange: (strokes: Stroke[]) => void;
   mode: ToolMode;
   pen: PenStyle;
+  /** 紙の罫線 */
+  ruling: Ruling;
 }
 
 // マウスは筆圧が取れないので、真ん中の値にそろえる
@@ -68,7 +71,7 @@ type PointerLike = {
  * Apple Pencil とマウスで書き（消しゴムも同じ）、指はスクロールに使う。
  * 筆跡は親が持つ strokes が正で、変えたら onChange で親に渡す。
  */
-export default function HandwritingCanvas({ strokes, onChange, mode, pen }: Props) {
+export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentStrokeRef = useRef<Stroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
@@ -210,7 +213,7 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen }: Prop
           pageIndex={pageIndex}
           width={PAGE_WIDTH}
           pageHeight={PAGE_HEIGHT}
-          guides
+          ruling={ruling}
           interactive
           cursor={mode === "eraser" ? "cell" : "crosshair"}
           onPointerDown={(e) => handlePointerDown(pageIndex, e)}

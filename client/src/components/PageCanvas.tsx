@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type PointerEventHandler } from "react";
 import Box from "@mui/material/Box";
-import { renderPage, type Stroke } from "@/lib/handwriting";
+import { renderPage, type Ruling, type Stroke } from "@/lib/handwriting";
 import { KINARI } from "@/lib/washi";
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
   pageIndex: number;
   width: number;
   pageHeight: number;
-  guides: boolean;
+  ruling: Ruling;
   /** 書けるページなら true（Pointer Events を受け、指のスクロールは通す） */
   interactive?: boolean;
   /** 書けるページでのカーソル（消しゴムのときは変える） */
@@ -34,7 +34,7 @@ export default function PageCanvas({
   pageIndex,
   width,
   pageHeight,
-  guides,
+  ruling,
   interactive = false,
   cursor = "crosshair",
   onPointerDown,
@@ -64,8 +64,8 @@ export default function PageCanvas({
     if (canvas.width !== width * ratio) canvas.width = width * ratio;
     if (canvas.height !== pageHeight * ratio) canvas.height = pageHeight * ratio;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    renderPage(ctx, strokes, pageIndex, width, pageHeight, { guides });
-  }, [near, strokes, pageIndex, width, pageHeight, guides]);
+    renderPage(ctx, strokes, pageIndex, width, pageHeight, { ruling });
+  }, [near, strokes, pageIndex, width, pageHeight, ruling]);
 
   // 外したときにメモリをすぐ返すよう、大きさを0にする（Safari は GC まで持ち続けることがある）
   useEffect(() => {

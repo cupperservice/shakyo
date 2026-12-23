@@ -1,4 +1,4 @@
-import type { Stroke } from "./handwriting";
+import type { Ruling, Stroke } from "./handwriting";
 
 const API_BASE = "/api";
 
@@ -142,6 +142,8 @@ export interface WritingSummary {
   height: number;
   /** 1ページの高さ。画像（imageUrl）は1ページ目 */
   pageHeight: number;
+  /** 罫線。罫線を選べるようにする前に保存したものは four-line */
+  ruling: Ruling;
   createdAt: string;
   /** 最後に編集した日時。編集していなければ null */
   updatedAt: string | null;
@@ -158,6 +160,7 @@ export interface WritingInput {
   width: number;
   height: number;
   pageHeight: number;
+  ruling: Ruling;
   strokes: Stroke[];
   image: string;
 }

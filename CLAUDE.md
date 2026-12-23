@@ -173,6 +173,7 @@ client/src/
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作を付ける
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）を localStorage に残す
+    ├── ruling-settings.ts      # 最後に選んだ罫線を localStorage に残す（新規作成の最初の罫線）
     ├── washi.ts                # 和紙と墨のスタイルの色・字体・和紙のざらつき
     └── use-require-auth.ts     # ログインしていなければ /login へ移す
 ```

@@ -44,6 +44,7 @@ function WritingView({ id }: { id: string }) {
       <WritingEditor
         initialTitle={writing.title ?? ""}
         initialStrokes={writing.strokes}
+        initialRuling={writing.ruling}
         onSave={async (input) => {
           await writingsApi.update(id, input);
           router.push("/writings");

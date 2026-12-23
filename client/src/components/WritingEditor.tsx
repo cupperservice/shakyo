@@ -1,10 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import SaveIcon from "@mui/icons-material/Save";
@@ -13,12 +15,16 @@ import HandwritingCanvas, { type ToolMode } from "./HandwritingCanvas";
 import PenToolbar from "./PenToolbar";
 import { ApiError, type WritingInput } from "@/lib/api";
 import { usePenStyle } from "@/lib/pen-settings";
+import { loadLastRuling, saveLastRuling } from "@/lib/ruling-settings";
 import {
   MAX_PAGES,
   PAGE_HEIGHT,
   PAGE_WIDTH,
+  RULINGS,
+  DEFAULT_RULING,
   firstPageToPngDataUrl,
   usedPageCount,
+  type Ruling,
   type Stroke,
 } from "@/lib/handwriting";
 
@@ -34,6 +40,8 @@ interface Props {
   /** 編集するときの、元のタイトルと筆跡 */
   initialTitle?: string;
   initialStrokes?: Stroke[];
+  /** 編集するときの、保存した罫線。新規作成では渡さず、最後に選んだ罫線にする */
+  initialRuling?: Ruling;
   /** 保存する。終わったら画面を移すのは呼ぶ側の役目。失敗したら ApiError などを投げる */
   onSave: (input: WritingInput) => Promise<void>;
 }
@@ -42,11 +50,13 @@ interface Props {
 export default function WritingEditor({
   initialTitle = "",
   initialStrokes = NO_STROKES,
+  initialRuling,
   onSave,
 }: Props) {
   const [title, setTitle] = useState(initialTitle);
   const [strokes, setStrokes] = useState<Stroke[]>(initialStrokes);
-  const [original] = useState({ title: initialTitle.trim(), strokes: initialStrokes });
+  const [ruling, setRuling] = useState<Ruling>(initialRuling ?? DEFAULT_RULING);
+  const [original] = useState({ title: initialTitle.trim(), strokes: initialStrokes, ruling: initialRuling });
   // 変える前の筆跡を積んでおき、元に戻すで1つずつ戻す（1画書く・消しゴム・全部消す、のどれも戻せる）
   const [history, setHistory] = useState<Stroke[][]>([]);
   const [mode, setMode] = useState<ToolMode>("pen");
@@ -57,7 +67,18 @@ export default function WritingEditor({
   const usedPages = usedPageCount(strokes, PAGE_HEIGHT);
   // 読み込んだ内容から変えたときだけ保存できる（元に戻すで元の姿に戻れば、変更なしになる）。
   // 親が同じ内容を読み直して別の配列を渡してきても食い違わないよう、最初に受け取ったものと比べる
-  const changed = title.trim() !== original.title || strokes !== original.strokes;
+  const changed =
+    title.trim() !== original.title || strokes !== original.strokes || ruling !== original.ruling;
+
+  // 新規作成は、最後に選んだ罫線で始める（サーバーで描いた HTML と食い違わないよう、画面に出てから読む）
+  useEffect(() => {
+    if (initialRuling === undefined) setRuling(loadLastRuling());
+  }, [initialRuling]);
+
+  function changeRuling(next: Ruling) {
+    setRuling(next);
+    saveLastRuling(next);
+  }
 
   function changeStrokes(next: Stroke[]) {
     setHistory((prev) => [...prev, strokes].slice(-MAX_HISTORY));
@@ -83,6 +104,7 @@ export default function WritingEditor({
         // 最後の空のページは保存しない
         height: usedPages * PAGE_HEIGHT,
         pageHeight: PAGE_HEIGHT,
+        ruling,
         strokes: savingStrokes,
         image: firstPageToPngDataUrl(savingStrokes, PAGE_WIDTH, PAGE_HEIGHT),
       });
@@ -137,6 +159,21 @@ export default function WritingEditor({
           <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
             {strokes.length === 0 ? `最大 ${MAX_PAGES} ページ` : `${usedPages} / ${MAX_PAGES} ページ`}
           </Typography>
+          <ToggleButtonGroup
+            value={ruling}
+            exclusive
+            size="small"
+            onChange={(_, next: Ruling | null) => next && changeRuling(next)}
+            disabled={saving}
+            aria-label="罫線"
+            sx={{ ml: 1 }}
+          >
+            {RULINGS.map((r) => (
+              <ToggleButton key={r.value} value={r.value} sx={{ px: 1.5 }}>
+                {r.label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
           <Box sx={{ flexGrow: 1 }} />
           <Button
             variant="contained"
@@ -153,7 +190,7 @@ export default function WritingEditor({
       <Typography variant="caption" color="text.secondary">
         Apple Pencil（パソコンではマウス）で書き、指でスクロールします。消しゴムは、触れた画を丸ごと消します。最後のページに書くと、次のページが増えます。
       </Typography>
-      <HandwritingCanvas strokes={strokes} onChange={changeStrokes} mode={mode} pen={pen} />
+      <HandwritingCanvas strokes={strokes} onChange={changeStrokes} mode={mode} pen={pen} ruling={ruling} />
     </Box>
   );
 }
