@@ -27,7 +27,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - ブランチ名: `feature/<topic>`, `fix/<topic>`, `chore/<topic>`
 - コミットメッセージ: `<type>: <概要>` 形式（例: `feat: ユーザー一覧APIを追加`）
 - PR はレビュー承認後にマージする。main への直接 push 禁止
-  - GitHub のリモートがまだない間は、ブランチで作業し、ユーザーの承認を得てからローカルで main にマージする
+  - リモートは https://github.com/cupperservice/shakyo 。ブランチを push して main 向けの PR を作り、ユーザーが GitHub でマージする（ローカルで main にマージしない）
+  - マージされたら、作業ブランチにいるまま `git fetch origin main:main` で main を進めてから `git switch main` する（docker の bind mount が消えないよう、古い main には切り替えない）
 - シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める。`services/.env.auth` も）
 
 ## 仕様
