@@ -29,6 +29,8 @@ const inkBleed = keyframes`
   to { opacity: 1; filter: blur(0); transform: none; }
 `;
 const BLEED_S = 1.2;
+// 輪郭に同じ色の線を重ねて、筆の線を太く見せる（フォントの座標の単位）
+const THICKEN = 22;
 const NEXT_CHAR_DELAY_S = 0.5;
 
 /** 行書の毛筆で縦に書いた「写経」。size は1文字の一辺 */
@@ -54,7 +56,7 @@ export default function ShakyoBrush({ size }: { size: { xs: number; md: number }
             "@media (prefers-reduced-motion: reduce)": { animation: "none" },
           }}
         >
-          <path d={glyph.d} fill={INK} />
+          <path d={glyph.d} fill={INK} stroke={INK} strokeWidth={THICKEN} strokeLinejoin="round" />
         </Box>
       ))}
     </Box>

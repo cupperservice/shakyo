@@ -164,7 +164,7 @@ function Landing() {
             gap: 3,
           }}
         >
-          <ShakyoBrush size={{ xs: 76, md: 118 }} />
+          <ShakyoBrush size={{ xs: 114, md: 177 }} />
           <Box
             component="span"
             sx={{
