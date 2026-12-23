@@ -6,7 +6,7 @@ import { DATA_BUCKET, deleteObjects, getObjectBinary, getPresignedUrl, putObject
 
 const SK_PREFIX = "WRITING#";
 
-function userPk(userId: string): string {
+export function userPk(userId: string): string {
   return `USER#${userId}`;
 }
 
@@ -25,6 +25,7 @@ async function toSummary(item: WritingItem): Promise<WritingSummary> {
     ruling: item.ruling ?? DEFAULT_RULING,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt ?? null,
+    groupId: item.groupId ?? null,
     imageUrl: await getPresignedUrl(DATA_BUCKET, item.imageKey),
   };
 }
@@ -97,6 +98,34 @@ export async function updateWriting(
   };
   await putItem({ ...updated });
   return toSummary(updated);
+}
+
+/**
+ * 自分の手書き1件を、グループに入れる（null なら未分類に戻す）。
+ * 中身は変えないので、更新日時は変えない。ほかの利用者のものや、ないものは null
+ */
+export async function moveWriting(
+  userId: string,
+  id: string,
+  groupId: string | null
+): Promise<WritingSummary | null> {
+  const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
+  if (!item) return null;
+  const moved: WritingItem = { ...item, groupId: groupId ?? undefined };
+  if (!groupId) delete moved.groupId;
+  await putItem({ ...moved });
+  return toSummary(moved);
+}
+
+/** グループに入っている自分の手書きを、すべて未分類に戻す */
+export async function ungroupWritings(userId: string, groupId: string): Promise<void> {
+  const items = await query<WritingItem>(userPk(userId), SK_PREFIX);
+  for (const item of items) {
+    if (item.groupId !== groupId) continue;
+    const ungrouped: WritingItem = { ...item };
+    delete ungrouped.groupId;
+    await putItem({ ...ungrouped });
+  }
 }
 
 /** 自分の手書きの一覧（新しい順） */

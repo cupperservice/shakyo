@@ -151,6 +151,7 @@ describe("GET /writings", () => {
       ruling: "lined",
       createdAt: expect.any(String),
       updatedAt: null,
+      groupId: null,
       imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
     });
   });

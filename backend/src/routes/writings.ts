@@ -7,12 +7,15 @@ import {
   type ValidationResult,
   type WritingInput,
 } from "../config/writing-validation.js";
+import { validateMoveInput } from "../config/group-validation.js";
+import { getGroup } from "../services/group.js";
 import { authMiddleware, type AuthVariables } from "../middleware/auth.js";
 import {
   createWriting,
   deleteWriting,
   getWriting,
   listWritings,
+  moveWriting,
   updateWriting,
 } from "../services/writing.js";
 
@@ -61,6 +64,27 @@ writings.put("/:id", writingBodyLimit, async (c) => {
   const result = await readWritingInput(c);
   if (!result.ok) return c.json({ error: result.error }, 400);
   const writing = await updateWriting(c.get("userId"), id, result.value);
+  if (!writing) return c.json({ error: "見つかりません" }, 404);
+  return c.json({ writing });
+});
+
+// グループに入れる・未分類に戻す（中身は変えない）
+writings.patch("/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!isValidWritingId(id)) return c.json({ error: "見つかりません" }, 404);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "リクエストの形式が正しくありません" }, 400);
+  }
+  const result = validateMoveInput(body);
+  if (!result.ok) return c.json({ error: result.error }, 400);
+  const userId = c.get("userId");
+  if (result.value && !(await getGroup(userId, result.value))) {
+    return c.json({ error: "グループが見つかりません" }, 400);
+  }
+  const writing = await moveWriting(userId, id, result.value);
   if (!writing) return c.json({ error: "見つかりません" }, 404);
   return c.json({ writing });
 });

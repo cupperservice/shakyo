@@ -37,6 +37,8 @@ export interface WritingItem {
   createdAt: string;
   /** 最後に編集した日時。編集していなければない */
   updatedAt?: string;
+  /** 入っているグループの ID。未分類ならない */
+  groupId?: string;
   strokesKey: string;
   imageKey: string;
 }
@@ -56,10 +58,28 @@ export interface WritingSummary {
   createdAt: string;
   /** 最後に編集した日時。編集していなければ null */
   updatedAt: string | null;
+  /** 入っているグループの ID。未分類なら null */
+  groupId: string | null;
   imageUrl: string;
 }
 
 /** 詳細で返す1件 */
 export interface WritingDetail extends WritingSummary {
   strokes: Stroke[];
+}
+
+/** DynamoDB に置くグループ1件（PK=USER#{userId}, SK=GROUP#{id}）。グループの中にグループは作らない */
+export interface GroupItem {
+  PK: string;
+  SK: string;
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+/** 返すグループ1件 */
+export interface Group {
+  id: string;
+  name: string;
+  createdAt: string;
 }

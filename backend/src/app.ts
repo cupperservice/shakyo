@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { structuredLogger, logEvent } from "./middleware/logger.js";
 import auth from "./routes/auth.js";
+import groups from "./routes/groups.js";
 import writings from "./routes/writings.js";
 import { checkDynamoDB } from "./services/dynamo.js";
 
@@ -10,6 +11,7 @@ app.use("*", structuredLogger());
 
 app.route("/auth", auth);
 app.route("/writings", writings);
+app.route("/groups", groups);
 
 // ヘルスチェック
 app.get("/health", (c) => c.json({ status: "ok" }));

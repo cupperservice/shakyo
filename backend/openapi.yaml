@@ -16,6 +16,8 @@ tags:
     description: ログイン（kappaas-auth を呼ぶ）
   - name: writings
     description: 手書き
+  - name: groups
+    description: 手書きのグループ（1段だけ。グループの中にグループは作らない）
   - name: health
     description: ヘルスチェック
 
@@ -219,9 +221,141 @@ paths:
           $ref: '#/components/responses/NotFound'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
+    patch:
+      tags: [writings]
+      summary: 自分の手書き1件をグループに入れる・未分類に戻す
+      description: 中身は変えないので、更新日時（updatedAt）は変えない。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveWritingRequest'
+      responses:
+        '200':
+          description: 移した
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [writing]
+                properties:
+                  writing:
+                    $ref: '#/components/schemas/WritingSummary'
+        '400':
+          description: 形式が正しくない、または自分のグループでない（「グループが見つかりません」）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     delete:
       tags: [writings]
       summary: 自分の手書き1件を消す
+      responses:
+        '204':
+          description: 消した
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /groups:
+    get:
+      tags: [groups]
+      summary: 自分のグループの一覧（名前順）
+      responses:
+        '200':
+          description: 一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Group'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [groups]
+      summary: グループを作る（1人 100 個まで）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupNameRequest'
+      responses:
+        '201':
+          description: 作った
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /groups/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: グループの ID（ULID）
+        schema:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    patch:
+      tags: [groups]
+      summary: グループの名前を変える
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupNameRequest'
+      responses:
+        '200':
+          description: 変えた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [groups]
+      summary: グループを消す
+      description: 中の手書きは消さずに未分類に戻す。
       responses:
         '204':
           description: 消した
@@ -463,7 +597,7 @@ components:
 
     WritingSummary:
       type: object
-      required: [id, title, width, height, pageHeight, ruling, createdAt, updatedAt, imageUrl]
+      required: [id, title, width, height, pageHeight, ruling, createdAt, updatedAt, groupId, imageUrl]
       properties:
         id:
           type: string
@@ -488,9 +622,42 @@ components:
           type: [string, 'null']
           format: date-time
           description: 最後に編集した日時。編集していなければ null
+        groupId:
+          type: [string, 'null']
+          description: 入っているグループの ID。未分類なら null
         imageUrl:
           type: string
           description: 1ページ目の画像のプリサインド URL（15分有効）
+
+    MoveWritingRequest:
+      type: object
+      required: [groupId]
+      properties:
+        groupId:
+          type: [string, 'null']
+          description: 入れるグループの ID（自分のもの）。null なら未分類に戻す
+
+    GroupNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 50
+          description: グループの名前（必須）。前後の空白は取る
+
+    Group:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          description: ULID
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
 
     WritingDetail:
       allOf:
