@@ -158,6 +158,8 @@ client/src/
 ├── components/
 │   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き・消し、指はスクロール）
 │   ├── PenToolbar.tsx          # ペンと消しゴムの切り替え、色（6色とカラーピッカー）、太さ（細・中・太）
+│   ├── RulingIcon.tsx          # 罫線の模様を紙の形で描いたアイコン
+│   ├── RulingPicker.tsx        # 罫線のアイコンを押すと模様の一覧を出して選ぶ
 │   ├── WritingEditor.tsx       # タイトルと手書きを入れる画面の本体（新規作成と詳細で使う）
 │   ├── EraserIcon.tsx          # 消しゴムのアイコン（MUI にないため）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）

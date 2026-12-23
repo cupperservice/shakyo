@@ -5,14 +5,13 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import SaveIcon from "@mui/icons-material/Save";
 import UndoIcon from "@mui/icons-material/Undo";
 import HandwritingCanvas, { type ToolMode } from "./HandwritingCanvas";
 import PenToolbar from "./PenToolbar";
+import RulingPicker from "./RulingPicker";
 import { ApiError, type WritingInput } from "@/lib/api";
 import { usePenStyle } from "@/lib/pen-settings";
 import { loadLastRuling, saveLastRuling } from "@/lib/ruling-settings";
@@ -20,7 +19,6 @@ import {
   MAX_PAGES,
   PAGE_HEIGHT,
   PAGE_WIDTH,
-  RULINGS,
   DEFAULT_RULING,
   firstPageToPngDataUrl,
   usedPageCount,
@@ -159,21 +157,9 @@ export default function WritingEditor({
           <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
             {strokes.length === 0 ? `最大 ${MAX_PAGES} ページ` : `${usedPages} / ${MAX_PAGES} ページ`}
           </Typography>
-          <ToggleButtonGroup
-            value={ruling}
-            exclusive
-            size="small"
-            onChange={(_, next: Ruling | null) => next && changeRuling(next)}
-            disabled={saving}
-            aria-label="罫線"
-            sx={{ ml: 1 }}
-          >
-            {RULINGS.map((r) => (
-              <ToggleButton key={r.value} value={r.value} sx={{ px: 1.5 }}>
-                {r.label}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
+          <Box sx={{ ml: 1 }}>
+            <RulingPicker value={ruling} onChange={changeRuling} disabled={saving} />
+          </Box>
           <Box sx={{ flexGrow: 1 }} />
           <Button
             variant="contained"
