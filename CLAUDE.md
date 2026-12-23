@@ -151,7 +151,7 @@ client/src/
 │   ├── login/                  # ログイン
 │   ├── page.tsx                # トップ（写経をイメージした画面。ログインしていれば /writings へ）
 │   ├── write/                  # 手書き
-│   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え、長押し・右クリックのメニューで削除）
+│   ├── writings/page.tsx       # 一覧（カード表示・リスト表示の切り替え、長押し・右クリックのメニューで編集・削除）
 │   ├── writings/[id]/          # 詳細（開いたらそのまま編集できる）
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）

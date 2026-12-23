@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -146,6 +147,7 @@ function WritingRows({ writings, bind, selectedId }: { writings: WritingSummary[
 function WritingList({ view }: { view: ListView }) {
   const [writings, setWritings] = useState<WritingSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
   const { menu, bind, close } = useItemMenu<WritingSummary>();
   const [deleteTarget, setDeleteTarget] = useState<WritingSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -214,6 +216,18 @@ function WritingList({ view }: { view: ListView }) {
         anchorReference="anchorPosition"
         anchorPosition={menu ? { top: menu.top, left: menu.left } : undefined}
       >
+        <MenuItem
+          onClick={() => {
+            const target = menu?.item;
+            close();
+            if (target) router.push(`/writings/${encodeURIComponent(target.id)}`);
+          }}
+        >
+          <ListItemIcon>
+            <EditIcon fontSize="small" />
+          </ListItemIcon>
+          編集
+        </MenuItem>
         <MenuItem
           onClick={() => {
             setDeleteTarget(menu?.item ?? null);
