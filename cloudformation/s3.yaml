@@ -1,0 +1,46 @@
+AWSTemplateFormatVersion: '2010-09-09'
+# shakyo の筆跡と画像のバケット（S3_DATA_BUCKET_NAME）。名前は shakyo-data-bucket-<環境>。キーは docs/dynamodb.md
+# スタックは環境ごとに分ける（shakyo-s3-dev / shakyo-s3-prod）。手順は docs/deploy.md
+# 画像はプリサインド URL で <img> に読ませるだけなので、公開設定も CORS も要らない
+# Description は CloudFormation で日本語が「?」に化けるので英語で書く
+Description: S3 bucket for shakyo strokes and images
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - prod
+    Description: Deployment environment
+
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    # スタックを消してもデータは残す
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub shakyo-data-bucket-${Environment}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      Tags:
+        - Key: Project
+          Value: shakyo
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  DataBucketName:
+    Value: !Ref DataBucket
+  DataBucketArn:
+    Value: !GetAtt DataBucket.Arn

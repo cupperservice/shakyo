@@ -97,6 +97,10 @@ backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappa
 
 リポジトリの Secret `LOCALSTACK_AUTH_TOKEN` と、kappaas-auth のコンテナのパッケージを shakyo から読める設定が要る。
 
+## デプロイ
+
+kappaas のクラスタに、kappaas-apps リポジトリのマニフェスト（`services/shakyo/`）で載せる。AWS のリソース（`cloudformation/`）とイメージの更新は [docs/deploy.md](docs/deploy.md) を参照。
+
 ## Claude Code のスキル
 
 `.claude/skills/` に、Claude Code で使うスキルを置いている。
