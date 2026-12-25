@@ -2,7 +2,7 @@ import { ulid } from "ulid";
 import { DEFAULT_RULING, normalizeStoredStroke, type WritingInput } from "../config/writing-validation.js";
 import type { Stroke, WritingDetail, WritingItem, WritingSummary } from "../types/index.js";
 import { deleteItem, getItem, putItem, query } from "./dynamo.js";
-import { DATA_BUCKET, deleteObjects, getObjectBinary, getPresignedUrl, putObjectBinary } from "./s3.js";
+import { deleteObjects, getDownloadUrl, getObject, putObject } from "./blob.js";
 
 const SK_PREFIX = "WRITING#";
 
@@ -26,13 +26,14 @@ async function toSummary(item: WritingItem): Promise<WritingSummary> {
     createdAt: item.createdAt,
     updatedAt: item.updatedAt ?? null,
     groupId: item.groupId ?? null,
-    imageUrl: await getPresignedUrl(DATA_BUCKET, item.imageKey),
+    // 画像は保存のときに DynamoDB より先に書くので、ふつうはある。なくても一覧全体は返せるよう、空の URL にする
+    imageUrl: (await getDownloadUrl(item.imageKey)) ?? "",
   };
 }
 
 /**
- * 手書きを保存する。筆跡は大きくなりうるので（DynamoDB のアイテムは 400KB まで）S3 に置き、
- * DynamoDB には一覧に要る情報と S3 のキーだけを置く。
+ * 手書きを保存する。筆跡は大きくなりうるので（DynamoDB のアイテムは 400KB まで）kappaas-blob（S3）に置き、
+ * DynamoDB には一覧に要る情報とキーだけを置く。
  */
 export async function createWriting(userId: string, input: WritingInput): Promise<WritingSummary> {
   const id = ulid();
@@ -40,14 +41,9 @@ export async function createWriting(userId: string, input: WritingInput): Promis
   const strokesKey = `${prefix}/strokes.json`;
   const imageKey = `${prefix}/image.png`;
 
-  // S3 を先に書く。DynamoDB に書けなかったときに残るのは、一覧に出ないファイルだけになる
-  await putObjectBinary(
-    DATA_BUCKET,
-    strokesKey,
-    new TextEncoder().encode(JSON.stringify(input.strokes)),
-    "application/json"
-  );
-  await putObjectBinary(DATA_BUCKET, imageKey, input.image, "image/png");
+  // kappaas-blob を先に書く。DynamoDB に書けなかったときに残るのは、一覧に出ないファイルだけになる
+  await putObject(strokesKey, new TextEncoder().encode(JSON.stringify(input.strokes)), "application/json");
+  await putObject(imageKey, input.image, "image/png");
 
   const item: WritingItem = {
     PK: userPk(userId),
@@ -79,14 +75,9 @@ export async function updateWriting(
   const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
   if (!item) return null;
 
-  // S3 は同じキーに上書きする
-  await putObjectBinary(
-    DATA_BUCKET,
-    item.strokesKey,
-    new TextEncoder().encode(JSON.stringify(input.strokes)),
-    "application/json"
-  );
-  await putObjectBinary(DATA_BUCKET, item.imageKey, input.image, "image/png");
+  // 同じキーに上書きする
+  await putObject(item.strokesKey, new TextEncoder().encode(JSON.stringify(input.strokes)), "application/json");
+  await putObject(item.imageKey, input.image, "image/png");
 
   const updated: WritingItem = {
     ...item,
@@ -141,7 +132,7 @@ export async function listWritings(userId: string): Promise<WritingSummary[]> {
 export async function getWriting(userId: string, id: string): Promise<WritingDetail | null> {
   const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
   if (!item) return null;
-  const object = await getObjectBinary(DATA_BUCKET, item.strokesKey);
+  const object = await getObject(item.strokesKey);
   const stored: unknown[] = object ? JSON.parse(new TextDecoder().decode(object.data)) : [];
   // 色と太さを選べるようにする前に保存した筆跡（点の配列だけ）も、いまの形で返す
   const strokes: Stroke[] = stored.map(normalizeStoredStroke);
@@ -152,8 +143,8 @@ export async function getWriting(userId: string, id: string): Promise<WritingDet
 export async function deleteWriting(userId: string, id: string): Promise<boolean> {
   const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
   if (!item) return false;
-  // DynamoDB を先に消す。S3 を消せなかったときに残るのは、一覧に出ないファイルだけになる
+  // DynamoDB を先に消す。kappaas-blob で消せなかったときに残るのは、一覧に出ないファイルだけになる
   await deleteItem(item.PK, item.SK);
-  await deleteObjects(DATA_BUCKET, [item.strokesKey, item.imageKey]);
+  await deleteObjects([item.strokesKey, item.imageKey]);
   return true;
 }

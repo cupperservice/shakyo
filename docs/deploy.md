@@ -6,7 +6,7 @@ shakyo は kappaas のクラスタで動かす。マニフェストは kappaas-a
 | 項目 | 本番 | 開発 |
 |---|---|---|
 | DynamoDB | `shakyo-prod`（スタック `shakyo-dynamodb-prod`） | `shakyo-dev`（スタック `shakyo-dynamodb-dev`） |
-| S3 | `shakyo-data-bucket-prod`（スタック `shakyo-s3-prod`） | `shakyo-data-bucket-dev`（スタック `shakyo-s3-dev`） |
+| 筆跡と画像 | kappaas-blob（クラスタ内の `http://kappaas-blob.kappaas-blob.svc.cluster.local:8080`）。shakyo のバケットはない | ← |
 | URL | `https://shakyo.kappa-as.com`（Cloudflare Tunnel）、LAN 内は `http://shakyo.local` | `https://shakyo-dev.local`（LAN 内だけ） |
 
 ## AWS のリソースを作る
@@ -17,11 +17,10 @@ shakyo は kappaas のクラスタで動かす。マニフェストは kappaas-a
 # [Mac] リポジトリのルートで。<env> は dev か prod
 aws cloudformation deploy --region ap-northeast-1 --stack-name shakyo-dynamodb-<env> \
   --template-file cloudformation/dynamodb.yaml --parameter-overrides Environment=<env>
-aws cloudformation deploy --region ap-northeast-1 --stack-name shakyo-s3-<env> \
-  --template-file cloudformation/s3.yaml --parameter-overrides Environment=<env>
 ```
 
-- テーブルとバケットはスタックを消しても残る（`DeletionPolicy: Retain`）
+- テーブルはスタックを消しても残る（`DeletionPolicy: Retain`）
+- 筆跡と画像は kappaas-blob に置く。kappaas-blob の `BLOB_CLIENTS` に shakyo-backend の ServiceAccount が登録されている必要がある（kappaas-apps の `docs/operations/kappaas-blob.md`）
 - 名前を変えるときは、kappaas-apps の `aws/rolesanywhere.yaml`（backend の権限）と `services/shakyo/overlays/<env>/patches/backend/configmap-patch.yaml` も変える
 
 ## イメージを更新する

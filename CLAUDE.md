@@ -21,7 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 3. **仕様の変更をドキュメントに反映する**
    - 機能の変更は [docs/spec.md](docs/spec.md)
    - API の変更は [backend/openapi.yaml](backend/openapi.yaml)
-   - DynamoDB のアイテム・S3 のキーの変更は [docs/dynamodb.md](docs/dynamodb.md)
+   - DynamoDB のアイテム・kappaas-blob のキーの変更は [docs/dynamodb.md](docs/dynamodb.md)
    - 構成やコマンドの変更は、この CLAUDE.md と [README.md](README.md)
 
 ## Gitルール
@@ -40,7 +40,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 機能仕様: [docs/spec.md](docs/spec.md)
 - E2E テストの確認内容: [docs/e2e-tests.md](docs/e2e-tests.md)
 - API 仕様: [backend/openapi.yaml](backend/openapi.yaml)
-- DynamoDB・S3 のデータ構造: [docs/dynamodb.md](docs/dynamodb.md)
+- DynamoDB・kappaas-blob のデータ構造: [docs/dynamodb.md](docs/dynamodb.md)
 
 ## コマンド
 
@@ -64,14 +64,14 @@ pnpm lint       # eslint src/
 ### CI（`.github/workflows/build.yaml`。kakeibon と同じ形）
 - main 向けの PR と main への push で動く。`backend/`・`client/` のツリーハッシュをイメージのタグにし、GHCR にそのタグのイメージがもうあれば何もしない
 - backend に変更があれば lint とユニットテスト、client に変更があれば lint
-- 本番用の Dockerfile（`backend/Dockerfile`・`client/Dockerfile`）でイメージを作り、LocalStack・cognito-local・kappaas-auth（`ghcr.io/cupperservice/kappaas-auth:latest`）と並べて E2E テストを流す。cognito-local の準備は `services/init-cognito.sh`（ローカルの setup-local-auth.sh と同じもの）
+- 本番用の Dockerfile（`backend/Dockerfile`・`client/Dockerfile`）でイメージを作り、LocalStack・cognito-local・kappaas-auth（`ghcr.io/cupperservice/kappaas-auth:latest`）・kappaas-blob（`ghcr.io/cupperservice/kappaas-blob:latest`）と並べて E2E テストを流す。cognito-local の準備は `services/init-cognito.sh`、kappaas-blob の鍵とトークンは `services/init-blob.sh`（どちらもローカルと同じもの）
 - main への push で E2E が通ったら、`ghcr.io/cupperservice/shakyo-backend:<ツリーハッシュ>`・`shakyo-client:<ツリーハッシュ>` を push する
-- 要る設定: Secret `LOCALSTACK_AUTH_TOKEN`。kappaas-auth のパッケージの「Manage Actions access」で shakyo に Read
+- 要る設定: Secret `LOCALSTACK_AUTH_TOKEN`。kappaas-auth と kappaas-blob のパッケージの「Manage Actions access」で shakyo に Read
 - `e2e/` だけを変えたときは、イメージが変わらないので E2E は動かない（手元で流す）
 
 ### デプロイ（`docs/deploy.md`）
 - kappaas-apps の `services/shakyo/` を Argo CD が同期する。イメージのタグを上げるのは kappaas-apps への PR
-- AWS のテーブル・バケットは `cloudformation/`（`shakyo-<env>`・`shakyo-data-bucket-<env>`）
+- AWS のテーブルは `cloudformation/`（`shakyo-<env>`）。筆跡と画像は kappaas-blob に置くので、shakyo のバケットはない
 
 ### E2E テスト（`e2e/`）
 ```bash
@@ -84,17 +84,17 @@ pnpm test:report  # playwright show-report
 
 ### ローカル開発環境（`services/`）
 ```bash
-# 初回だけ: cognito-local に User Pool と利用者を作り、kappaas-auth の設定を .env.auth に書く
+# 初回だけ: cognito-local に User Pool と利用者を作り、kappaas-auth の設定を .env.auth に、kappaas-blob の鍵とトークンを .env.blob・kappaas-blob-token に書く
 ./services/setup-local-auth.sh
 
-# 全サービス起動（LocalStack + cognito-local + kappaas-auth + backend + client）
+# 全サービス起動（LocalStack + cognito-local + kappaas-auth + kappaas-blob + backend + client）
 # 環境変数 LOCALSTACK_AUTH_TOKEN が必要
 cd services && docker-compose up
 ```
-- kappaas-auth は `../kappaas-auth`（shakyo と同じフォルダ）からビルドする
+- kappaas-auth は `../kappaas-auth`、kappaas-blob は `../kappaas-blob`（shakyo と同じフォルダ）からビルドする。kappaas-blob は LocalStack の S3（バケット `kappaas-blob-local`）を使う
 - ローカルの利用者: `user@example.com`（shakyo:user あり）、`norole@example.com`（なし）。パスワードは `shakyo-local-password`
-- ポート: client 3000、backend 8080、kappaas-auth 8081、LocalStack 4566、cognito-local 9229
-- iPad から開くときは、`services/.env` に `ALLOWED_DEV_ORIGINS=<Mac の IP>`（Next.js の開発サーバーが別の端末に開発用のファイルを配るため。`client/next.config.ts` の allowedDevOrigins）と `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566`（画像のプリサインド URL のホスト。既定は localhost）を書く
+- ポート: client 3000、backend 8080、kappaas-auth 8081、kappaas-blob 8082、LocalStack 4566、cognito-local 9229
+- iPad から開くときは、`services/.env` に `ALLOWED_DEV_ORIGINS=<Mac の IP>`（Next.js の開発サーバーが別の端末に開発用のファイルを配るため。`client/next.config.ts` の allowedDevOrigins）と `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566`（kappaas-blob が発行する画像のプリサインド URL のホスト。既定は localhost）を書く
 
 ### スキル（`.claude/skills/`。ユーザーが打ったときだけ動く）
 ```
@@ -111,9 +111,9 @@ cd services && docker-compose up
 ### 全体構成
 - **backend**: Hono（Node.js 24）、port 8080
 - **client**: Next.js 16 App Router + React 19 + MUI v7、port 3000
-- **データストア**: DynamoDB（手書きの一覧の情報）+ S3（筆跡の JSON と PNG 画像）
+- **データストア**: DynamoDB（手書きの一覧の情報）+ kappaas-blob（筆跡の JSON と PNG 画像。S3 の保管サービス）
 - **ログイン**: kappaas-auth（Cognito を包んだ認証サービス）
-- **ローカル環境**: LocalStack（DynamoDB・S3）と cognito-local（`services/docker-compose.yml`）
+- **ローカル環境**: LocalStack（DynamoDB と、kappaas-blob が使う S3）と cognito-local（`services/docker-compose.yml`）
 - TypeScript は 6 系にとどめる（typescript-eslint が TypeScript 7 に未対応のため）
 - backend は ESM（`module: NodeNext`）。相対 import には `.js` を付ける
 
@@ -134,10 +134,16 @@ cd services && docker-compose up
 - client はアクセストークン（15分）とリフレッシュトークンを sessionStorage に置き、401 なら1回だけ取り直す
 - 環境変数: `KAPPAAS_AUTH_URL`（例: `http://kappaas-auth:8080`。`/v1` は付けない）、`KAPPAAS_ISSUER`
 
-### DynamoDB・S3 のデータ構造
+### 筆跡と画像の保管（kappaas-blob）
+- backend の `services/blob.ts` が kappaas-blob の `/v1/objects`・`/v1/download-urls` を呼ぶ（時間切れ 10 秒）。S3 を直接は使わない
+- 認証は shakyo-backend の ServiceAccount token（audience `kappaas-blob`）。クラスタでは projected token を、ローカル・CI では `services/init-blob.sh` が作るトークンを `KAPPAAS_BLOB_TOKEN_PATH` に置く。kubelet が入れ替えるので、リクエストのたびにファイルから読み直す
+- 画像はブラウザに kappaas-blob が発行するプリサインド URL（15分）で見せる
+- 環境変数: `KAPPAAS_BLOB_URL`（例: `http://kappaas-blob:8080`。`/v1` は付けない）、`KAPPAAS_BLOB_TOKEN_PATH`
+
+### DynamoDB・kappaas-blob のデータ構造
 [docs/dynamodb.md](docs/dynamodb.md) を参照。
 - DynamoDB テーブル `shakyo`: `USER#{userId}` / `WRITING#{id}`（id は ULID）
-- S3 バケット `shakyo-data-bucket`: `writings/{userId}/{id}/strokes.json` と `image.png`
+- kappaas-blob のキー: `writings/{userId}/{id}/strokes.json` と `image.png`（S3 では kappaas-blob が先頭に `shakyo/` を付ける）
 
 ### バックエンド構成
 ```
@@ -153,17 +159,17 @@ backend/src/
 │   └── groups.ts         # /groups/*（グループの一覧・作成・名前の変更・削除）
 ├── services/
 │   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）
-│   ├── writing.ts        # 手書きの保存・一覧・取得・編集・グループへの移動・削除（DynamoDB と S3）
+│   ├── writing.ts        # 手書きの保存・一覧・取得・編集・グループへの移動・削除（DynamoDB と kappaas-blob）
 │   ├── group.ts          # グループ（1段だけ）。消すときは中の手書きを未分類に戻す
 │   ├── dynamo.ts         # DynamoDB クライアント（kakeibon から必要な関数だけ）
-│   └── s3.ts             # S3 クライアント（kakeibon から必要な関数だけ）
+│   └── blob.ts           # kappaas-blob の /v1 を呼ぶ（筆跡と画像の保存・取得・削除、画像の URL）
 ├── config/
 │   ├── writing-validation.ts # 手書きの入力検証（上限、PNG の確認、ID の形）
 │   └── group-validation.ts   # グループの名前・移動先の検証、グループの数の上限
 ├── lib/
 │   ├── env.ts            # 環境変数、サービス名 shakyo、必要なロール user
 │   └── client-ip.ts      # 利用者の IP（kappaas-auth と同じ考え方）
-├── __tests__/            # Vitest ユニットテスト（DynamoDB・S3・kappaas-auth はモック）
+├── __tests__/            # Vitest ユニットテスト（DynamoDB・kappaas-blob・kappaas-auth はモック。blob.test.ts は偽の kappaas-blob を立てる）
 │   ├── helpers/tokens.ts # テスト用の鍵とアクセストークン
 │   ├── helpers/fixtures.ts
 │   ├── auth-middleware.test.ts

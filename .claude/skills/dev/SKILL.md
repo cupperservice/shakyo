@@ -1,6 +1,6 @@
 ---
 name: dev
-description: ローカル開発環境を起動する（LocalStack + cognito-local + kappaas-auth + backend + client）
+description: ローカル開発環境を起動する（LocalStack + cognito-local + kappaas-auth + kappaas-blob + backend + client）
 disable-model-invocation: true
 ---
 
@@ -10,9 +10,10 @@ disable-model-invocation: true
 
 1. 初回の準備ができているか確認:
    ```bash
-   ls services/.env.auth
+   ls services/.env.auth services/.env.blob services/kappaas-blob-token
    ```
-   なければ `./services/setup-local-auth.sh` を実行する（cognito-local に利用者を作り、kappaas-auth の設定を書く）。
+   `.env.auth` がなければ `./services/setup-local-auth.sh` を実行する（cognito-local に利用者を作り、kappaas-auth の設定と kappaas-blob の鍵・トークンを書く）。
+   `.env.auth` はあって kappaas-blob のものだけがなければ `./services/init-blob.sh` を実行する。
 
 2. 環境変数 `LOCALSTACK_AUTH_TOKEN` が設定されているか確認する。なければユーザーに設定を頼む。
 

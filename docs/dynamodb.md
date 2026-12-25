@@ -1,4 +1,4 @@
-# DynamoDB・S3 のデータ構造
+# DynamoDB・kappaas-blob のデータ構造
 
 ## DynamoDB
 
@@ -21,10 +21,10 @@
 | `createdAt` | S | 保存した日時（ISO 8601） |
 | `updatedAt` | S | 最後に編集した日時（ISO 8601）。編集していなければない |
 | `groupId` | S | 入っているグループの ID。未分類ならない。作るときに入れることもできる（一覧でグループを選んで新規作成したとき）。グループを移しても `updatedAt` は変えない |
-| `strokesKey` | S | 筆跡の S3 のキー |
-| `imageKey` | S | 画像の S3 のキー |
+| `strokesKey` | S | 筆跡の kappaas-blob のキー |
+| `imageKey` | S | 画像の kappaas-blob のキー |
 
-筆跡は大きくなりうる（DynamoDB のアイテムは 400KB まで）ので、S3 に置く。
+筆跡は大きくなりうる（DynamoDB のアイテムは 400KB まで）ので、kappaas-blob に置く。
 
 ### グループ（`USER#{userId}` / `GROUP#{id}`）
 
@@ -40,15 +40,15 @@
 
 グループを消すときは、先に中の手書きの `groupId` を外して（未分類に戻して）から、グループを消す。途中で失敗しても、グループが残るだけで手書きは失われない。
 
-## S3
+## kappaas-blob（筆跡と画像）
 
-バケット名: `shakyo-data-bucket`（環境変数 `S3_DATA_BUCKET_NAME`）
+筆跡と画像は kappaas-blob（S3 の保管サービス）に置く。S3 では kappaas-blob がキーの先頭に `shakyo/` を付けるので、下のキーは shakyo から見たもの。
 
 | キー | 内容 |
 | --- | --- |
 | `writings/{userId}/{id}/strokes.json` | 筆跡。画の配列で、1画は `{ color, width, points }`（`points` は `{ x, y, t, p }` の配列）。色と太さを選べるようにする前に保存したものは、1画が点の配列だけ。読むときに黒・中の形に直して返す（ファイルは書き換えない） |
-| `writings/{userId}/{id}/image.png` | 1ページ目の画像（幅 × `pageHeight`）。一覧のサムネイルに使う。ブラウザにはプリサインド URL（15分）で見せる |
+| `writings/{userId}/{id}/image.png` | 1ページ目の画像（幅 × `pageHeight`）。一覧のサムネイルに使う。ブラウザには kappaas-blob が発行するプリサインド URL（15分）で見せる。画像がないときは `imageUrl` を空にする |
 
 編集すると、`strokes.json` と `image.png` を同じキーに上書きする（古い版は残さない）。
 
-保存は S3 → DynamoDB、削除は DynamoDB → S3 の順にする。途中で失敗しても、残るのは一覧に出ない S3 のファイルだけになる。
+保存は kappaas-blob → DynamoDB、削除は DynamoDB → kappaas-blob の順にする。途中で失敗しても、残るのは一覧に出ないファイルだけになる。

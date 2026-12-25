@@ -4,18 +4,21 @@
 
 - client: Next.js 16 + React 19 + MUI v7
 - backend: Hono（Node.js 24）
-- データ: DynamoDB（一覧の情報）+ S3（筆跡と画像）
+- データ: DynamoDB（一覧の情報）+ kappaas-blob（筆跡と画像。中身は S3）
 - ログイン: kappaas-auth
 
 仕様は [docs/spec.md](docs/spec.md)、API は [backend/openapi.yaml](backend/openapi.yaml)、データ構造は [docs/dynamodb.md](docs/dynamodb.md) を参照。
 
 ## ローカルで動かす
 
-必要なもの: Docker、AWS CLI、openssl、LocalStack の認証トークン（`LOCALSTACK_AUTH_TOKEN`）、shakyo と同じフォルダにある kappaas-auth のリポジトリ（`../kappaas-auth`）
+必要なもの: Docker、AWS CLI、openssl、LocalStack の認証トークン（`LOCALSTACK_AUTH_TOKEN`）、shakyo と同じフォルダにある kappaas-auth と kappaas-blob のリポジトリ（`../kappaas-auth`・`../kappaas-blob`）
 
 ```bash
-# 初回だけ: ローカルの Cognito（cognito-local）に利用者を作り、kappaas-auth の設定を services/.env.auth に書く
+# 初回だけ: ローカルの Cognito（cognito-local）に利用者を作り、kappaas-auth の設定を services/.env.auth に、
+# kappaas-blob の鍵とトークンを services/.env.blob・services/kappaas-blob-token に書く
 ./services/setup-local-auth.sh
+# kappaas-blob を足す前に setup-local-auth.sh を済ませていた場合は、代わりにこれだけを実行する
+./services/init-blob.sh
 
 # 起動
 cd services
@@ -36,19 +39,20 @@ http://localhost:3000 を開き、次の利用者でログインする。
 ```
 # 開発サーバーが、localhost 以外から開いた画面にも開発用のファイルを配るようにする（ないと読み込み中のまま止まる）
 ALLOWED_DEV_ORIGINS=<Mac の IP>
-# 一覧のサムネイルの URL を Mac の IP にする
+# 一覧のサムネイルの URL（kappaas-blob が発行するプリサインド URL）を Mac の IP にする
 S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566
 ```
 
 Mac の IP は `ipconfig getifaddr en0` で調べる。
 
-やり直すときは、`docker-compose down` してから `services/.env.auth` と `services/cognito-local/data` を消し、`setup-local-auth.sh` を実行し直す。
+やり直すときは、`docker-compose down` してから `services/.env.auth`・`services/.env.blob`・`services/kappaas-blob-token` と `services/cognito-local/data` を消し、`setup-local-auth.sh` を実行し直す。
 
 | サービス | ポート |
 | --- | --- |
 | client | 3000 |
 | backend | 8080 |
 | kappaas-auth | 8081 |
+| kappaas-blob | 8082 |
 | LocalStack | 4566 |
 | cognito-local | 9229 |
 
@@ -92,10 +96,10 @@ backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappa
 `.github/workflows/build.yaml` が、main 向けの PR と main への push で、テストとイメージの作成を行う。
 
 1. backend の lint・ユニットテスト、client の lint（変更があった方だけ）
-2. 本番用の Dockerfile でイメージを作り、LocalStack・cognito-local・kappaas-auth と並べて E2E テストを流す
+2. 本番用の Dockerfile でイメージを作り、LocalStack・cognito-local・kappaas-auth・kappaas-blob と並べて E2E テストを流す
 3. main への push で E2E が通ったら、`ghcr.io/cupperservice/shakyo-backend`・`shakyo-client` に push する（タグは `backend/`・`client/` のツリーハッシュ）
 
-リポジトリの Secret `LOCALSTACK_AUTH_TOKEN` と、kappaas-auth のコンテナのパッケージを shakyo から読める設定が要る。
+リポジトリの Secret `LOCALSTACK_AUTH_TOKEN` と、kappaas-auth・kappaas-blob のコンテナのパッケージを shakyo から読める設定が要る。
 
 ## デプロイ
 

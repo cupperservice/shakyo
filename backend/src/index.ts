@@ -1,11 +1,13 @@
 import { serve } from "@hono/node-server";
 import app from "./app.js";
-import { getKappaasAuthUrl, getKappaasIssuer } from "./lib/env.js";
+import { getKappaasAuthUrl, getKappaasBlobTokenPath, getKappaasBlobUrl, getKappaasIssuer } from "./lib/env.js";
 import { logEvent } from "./middleware/logger.js";
 
-// 設定がないまま起動して、ログインのたびに失敗するのを避ける
+// 設定がないまま起動して、ログインや保存のたびに失敗するのを避ける
 getKappaasAuthUrl();
 getKappaasIssuer();
+getKappaasBlobUrl();
+getKappaasBlobTokenPath();
 
 const port = Number(process.env.PORT) || 8080;
 

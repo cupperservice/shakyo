@@ -1,5 +1,6 @@
 # shakyo のローカル開発環境
 # 初回は ./setup-local-auth.sh を実行してから docker-compose up する（README 参照）
+# kappaas-blob を足す前に setup-local-auth.sh を実行していた場合は、./init-blob.sh を 1 回実行する
 services:
   localstack:
     image: localstack/localstack:latest
@@ -60,6 +61,37 @@ services:
       - cognito-local
     restart: unless-stopped
 
+  # 筆跡と画像の保管。kappaas-blob のリポジトリ（shakyo と同じフォルダにある前提）から動かす。S3 は LocalStack を使う
+  kappaas-blob:
+    build:
+      context: ../../kappaas-blob
+      target: dev
+    container_name: shakyo-kappaas-blob
+    ports:
+      - "8082:8080"
+    volumes:
+      - ../../kappaas-blob/src:/app/src
+    # init-blob.sh が作る（backend が送るトークンを検証する公開鍵 SA_JWKS_JSON）
+    env_file:
+      - ./.env.blob
+    environment:
+      - AWS_REGION=ap-northeast-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - S3_ENDPOINT=http://localstack:4566
+      # 画像のプリサインド URL のホスト。iPad など別の端末から開くときは Mac の IP にする（services/.env に書く）
+      - S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-http://localhost:4566}
+      - S3_FORCE_PATH_STYLE=true
+      - S3_BUCKET=kappaas-blob-local
+      # init-blob.sh のトークンの iss・sub と合わせる
+      - SA_ISSUER=https://kubernetes.default.svc.cluster.local
+      - BLOB_CLIENTS=shakyo=system:serviceaccount:shakyo:shakyo-backend
+      - PORT=8080
+    depends_on:
+      localstack:
+        condition: service_healthy
+    restart: unless-stopped
+
   backend:
     build:
       context: ../backend
@@ -69,12 +101,9 @@ services:
       - "8080:8080"
     volumes:
       - ../backend/src:/app/src
+      - ./kappaas-blob-token:/var/run/secrets/kappaas-blob/token:ro
     environment:
       - NODE_ENV=development
-      - S3_ENDPOINT=http://localstack:4566
-      # 画像の URL のホスト。iPad など別の端末から開くときは Mac の IP にする（services/.env に書く）
-      - S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-http://localhost:4566}
-      - S3_DATA_BUCKET_NAME=shakyo-data-bucket
       - DYNAMODB_ENDPOINT=http://localstack:4566
       - DYNAMODB_TABLE_NAME=shakyo
       - AWS_REGION=ap-northeast-1
@@ -83,10 +112,15 @@ services:
       - AWS_SECRET_ACCESS_KEY=test
       - KAPPAAS_AUTH_URL=http://kappaas-auth:8080
       - KAPPAAS_ISSUER=http://kappaas-auth.local
+      - KAPPAAS_BLOB_URL=http://kappaas-blob:8080
+      # init-blob.sh が作るトークン。クラスタでは projected ServiceAccount token を同じ場所にマウントする
+      - KAPPAAS_BLOB_TOKEN_PATH=/var/run/secrets/kappaas-blob/token
     depends_on:
       localstack:
         condition: service_healthy
       kappaas-auth:
+        condition: service_started
+      kappaas-blob:
         condition: service_started
     restart: unless-stopped
 
