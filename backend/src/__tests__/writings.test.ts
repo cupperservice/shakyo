@@ -3,7 +3,7 @@ import { issueToken, useTestKeys } from "./helpers/tokens.js";
 import { validWritingBody } from "./helpers/fixtures.js";
 
 // ---------------------------------------------------------------------------
-// インメモリの DynamoDB と S3
+// インメモリの DynamoDB と kappaas-blob
 // ---------------------------------------------------------------------------
 const mockTable = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 const mockObjects = vi.hoisted(() => new Map<string, { data: Uint8Array; contentType: string }>());
@@ -25,16 +25,15 @@ vi.mock("../services/dynamo.js", () => ({
   checkDynamoDB: vi.fn(async () => {}),
 }));
 
-vi.mock("../services/s3.js", () => ({
-  DATA_BUCKET: "data-bucket",
-  putObjectBinary: vi.fn(async (_bucket: string, key: string, data: Uint8Array, contentType: string) => {
+vi.mock("../services/blob.js", () => ({
+  putObject: vi.fn(async (key: string, data: Uint8Array, contentType: string) => {
     mockObjects.set(key, { data, contentType });
   }),
-  getObjectBinary: vi.fn(async (_bucket: string, key: string) => mockObjects.get(key) ?? null),
-  deleteObjects: vi.fn(async (_bucket: string, keys: string[]) => {
+  getObject: vi.fn(async (key: string) => mockObjects.get(key) ?? null),
+  deleteObjects: vi.fn(async (keys: string[]) => {
     for (const key of keys) mockObjects.delete(key);
   }),
-  getPresignedUrl: vi.fn(async (_bucket: string, key: string) => `https://s3.test/${key}`),
+  getDownloadUrl: vi.fn(async (key: string) => (mockObjects.has(key) ? `https://s3.test/${key}` : null)),
 }));
 
 import app from "../app.js";
@@ -71,7 +70,7 @@ beforeEach(() => {
 });
 
 describe("POST /writings", () => {
-  test("筆跡と画像を S3 に、一覧の情報を DynamoDB に置く", async () => {
+  test("筆跡と画像を kappaas-blob に、一覧の情報を DynamoDB に置く", async () => {
     const writing = await create(tokenA);
 
     expect(writing.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -154,6 +153,19 @@ describe("GET /writings", () => {
       groupId: null,
       imageUrl: `https://s3.test/writings/user-a/${second.id}/image.png`,
     });
+  });
+
+  test("画像が kappaas-blob にないものも一覧に出し、imageUrl を空にする", async () => {
+    const lost = await create(tokenA, { title: "画像なし" });
+    const kept = await create(tokenA, { title: "画像あり" });
+    mockObjects.delete(`writings/user-a/${lost.id}/image.png`);
+
+    const res = await request("GET", "/writings", tokenA);
+    expect(res.status).toBe(200);
+    const { writings } = await res.json();
+    const byId = new Map(writings.map((w: { id: string; imageUrl: string }) => [w.id, w.imageUrl]));
+    expect(byId.get(lost.id)).toBe("");
+    expect(byId.get(kept.id)).toBe(`https://s3.test/writings/user-a/${kept.id}/image.png`);
   });
 
   test("タイトルを入れる前に保存したもの（title がない）は title を null で返す", async () => {
@@ -299,7 +311,7 @@ describe("PUT /writings/:id", () => {
     expect(item.ruling).toBe("plain");
     expect(item.strokesKey).toBe(before.strokesKey);
     expect(item.imageKey).toBe(before.imageKey);
-    // S3 は同じキーに上書きし、増やさない
+    // kappaas-blob では同じキーに上書きし、増やさない
     expect(mockObjects.size).toBe(2);
     const stored = mockObjects.get(`writings/user-a/${created.id}/strokes.json`)!;
     expect(JSON.parse(new TextDecoder().decode(stored.data))).toEqual(updatedStrokes);
@@ -350,7 +362,7 @@ describe("PUT /writings/:id", () => {
 });
 
 describe("DELETE /writings/:id", () => {
-  test("DynamoDB と S3 の両方から消す", async () => {
+  test("DynamoDB と kappaas-blob の両方から消す", async () => {
     const created = await create(tokenA);
 
     const res = await request("DELETE", `/writings/${created.id}`, tokenA);

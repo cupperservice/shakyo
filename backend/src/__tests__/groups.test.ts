@@ -3,7 +3,7 @@ import { issueToken, useTestKeys } from "./helpers/tokens.js";
 import { validWritingBody } from "./helpers/fixtures.js";
 
 // ---------------------------------------------------------------------------
-// インメモリの DynamoDB と S3
+// インメモリの DynamoDB と kappaas-blob
 // ---------------------------------------------------------------------------
 const mockTable = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 const mockObjects = vi.hoisted(() => new Map<string, { data: Uint8Array; contentType: string }>());
@@ -25,16 +25,15 @@ vi.mock("../services/dynamo.js", () => ({
   checkDynamoDB: vi.fn(async () => {}),
 }));
 
-vi.mock("../services/s3.js", () => ({
-  DATA_BUCKET: "data-bucket",
-  putObjectBinary: vi.fn(async (_bucket: string, key: string, data: Uint8Array, contentType: string) => {
+vi.mock("../services/blob.js", () => ({
+  putObject: vi.fn(async (key: string, data: Uint8Array, contentType: string) => {
     mockObjects.set(key, { data, contentType });
   }),
-  getObjectBinary: vi.fn(async (_bucket: string, key: string) => mockObjects.get(key) ?? null),
-  deleteObjects: vi.fn(async (_bucket: string, keys: string[]) => {
+  getObject: vi.fn(async (key: string) => mockObjects.get(key) ?? null),
+  deleteObjects: vi.fn(async (keys: string[]) => {
     for (const key of keys) mockObjects.delete(key);
   }),
-  getPresignedUrl: vi.fn(async (_bucket: string, key: string) => `https://s3.test/${key}`),
+  getDownloadUrl: vi.fn(async (key: string) => (mockObjects.has(key) ? `https://s3.test/${key}` : null)),
 }));
 
 import app from "../app.js";

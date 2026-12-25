@@ -4,6 +4,7 @@
 # 1. cognito-local を起動し、User Pool・クライアント・グループ shakyo:user・テスト用の利用者を作る
 # 2. kappaas-auth に渡す設定（User Pool・クライアントの ID、署名鍵、暗号化鍵）を .env.auth に書く
 # （1 の後半と 2 は init-cognito.sh。CI でも同じものを使う）
+# 3. kappaas-blob の鍵とトークンを .env.blob・kappaas-blob-token に書く（init-blob.sh）
 #
 # やり直すときは、docker-compose down してから .env.auth と cognito-local/data を消して実行する
 set -euo pipefail
@@ -28,12 +29,13 @@ for command in aws docker openssl; do
   fi
 done
 
-# .env.auth がまだないと docker compose が設定を読めないため、空のファイルで cognito-local だけを起動する
+# .env.auth・.env.blob がまだないと docker compose が設定を読めないため、空のファイルで cognito-local だけを起動する
 # compose ファイル全体を読むため、ここで使わない LocalStack の認証トークンにも仮の値を入れる
-touch "$ENV_FILE"
+touch "$ENV_FILE" .env.blob
 LOCALSTACK_AUTH_TOKEN="${LOCALSTACK_AUTH_TOKEN:-unused}" docker compose up -d cognito-local
 
 ./init-cognito.sh "$ENV_FILE" "$ENDPOINT"
+./init-blob.sh
 
 echo
 echo "準備ができました。docker-compose up で起動し、次の利用者でログインできます。"

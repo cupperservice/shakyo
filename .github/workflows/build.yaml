@@ -137,7 +137,7 @@ jobs:
   # 要る Secret:
   #   LOCALSTACK_AUTH_TOKEN : LocalStack の認証トークン
   # 要る設定:
-  #   ghcr.io/cupperservice/kappaas-auth のパッケージの「Manage Actions access」で、shakyo に Read を与える
+  #   ghcr.io/cupperservice/kappaas-auth と kappaas-blob のパッケージの「Manage Actions access」で、shakyo に Read を与える
   # -----------------------------------------------------------------------
   e2e:
     name: E2E Tests
@@ -174,14 +174,14 @@ jobs:
         timeout 120 bash -c 'until curl -sf http://localhost:4566/_localstack/health; do echo "Waiting for LocalStack..."; sleep 3; done'
         echo "LocalStack is ready"
 
-    # services/init-scripts/init-*.sh と同じテーブル・バケットを作る
+    # services/init-scripts/init-*.sh と同じテーブル・バケットを作る（バケットは kappaas-blob が使う）
     - name: Create S3 bucket and DynamoDB table
       env:
         AWS_ACCESS_KEY_ID: test
         AWS_SECRET_ACCESS_KEY: test
         AWS_DEFAULT_REGION: ap-northeast-1
       run: |
-        aws --endpoint-url=http://localhost:4566 s3 mb s3://shakyo-data-bucket
+        aws --endpoint-url=http://localhost:4566 s3 mb s3://kappaas-blob-local
         aws --endpoint-url=http://localhost:4566 dynamodb create-table \
           --table-name shakyo \
           --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \
@@ -223,14 +223,33 @@ jobs:
           -e RATE_LIMIT_DISABLED=true \
           ghcr.io/${{ github.repository_owner }}/kappaas-auth:latest
 
+    # services/docker-compose.yml と同じ設定。backend が送るトークンと、それを検証する公開鍵は init-blob.sh で作る
+    - name: Start kappaas-blob
+      run: |
+        ./services/init-blob.sh .env.blob kappaas-blob-token
+        docker run -d --name kappaas-blob \
+          --network shakyo-e2e \
+          --env-file services/.env.blob \
+          -e AWS_REGION=ap-northeast-1 \
+          -e AWS_ACCESS_KEY_ID=test \
+          -e AWS_SECRET_ACCESS_KEY=test \
+          -e S3_ENDPOINT=http://localstack:4566 \
+          -e S3_PUBLIC_ENDPOINT=http://localhost:4566 \
+          -e S3_FORCE_PATH_STYLE=true \
+          -e S3_BUCKET=kappaas-blob-local \
+          -e SA_ISSUER=https://kubernetes.default.svc.cluster.local \
+          -e BLOB_CLIENTS=shakyo=system:serviceaccount:shakyo:shakyo-backend \
+          -e PORT=8080 \
+          ghcr.io/${{ github.repository_owner }}/kappaas-blob:latest
+
     - name: Start backend
       run: |
         docker run -d --name shakyo-backend \
           --network shakyo-e2e \
           -p 8080:8080 \
-          -e S3_ENDPOINT=http://localstack:4566 \
-          -e S3_PUBLIC_ENDPOINT=http://localhost:4566 \
-          -e S3_DATA_BUCKET_NAME=shakyo-data-bucket \
+          -v "$PWD/services/kappaas-blob-token:/var/run/secrets/kappaas-blob/token:ro" \
+          -e KAPPAAS_BLOB_URL=http://kappaas-blob:8080 \
+          -e KAPPAAS_BLOB_TOKEN_PATH=/var/run/secrets/kappaas-blob/token \
           -e DYNAMODB_ENDPOINT=http://localstack:4566 \
           -e DYNAMODB_TABLE_NAME=shakyo \
           -e AWS_REGION=ap-northeast-1 \
@@ -279,7 +298,7 @@ jobs:
     - name: Show container logs
       if: failure()
       run: |
-        for name in kappaas-auth shakyo-backend shakyo-client; do
+        for name in kappaas-auth kappaas-blob shakyo-backend shakyo-client; do
           echo "::group::$name"
           docker logs "$name" 2>&1 | tail -100 || true
           echo "::endgroup::"

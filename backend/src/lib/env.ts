@@ -22,3 +22,13 @@ export function getKappaasAuthUrl(): string {
 export function getKappaasIssuer(): string {
   return requireEnv("KAPPAAS_ISSUER");
 }
+
+/** kappaas-blob の接続先（/v1 を含まない。例: http://kappaas-blob:8080） */
+export function getKappaasBlobUrl(): string {
+  return requireEnv("KAPPAAS_BLOB_URL").replace(/\/+$/, "");
+}
+
+/** kappaas-blob に送る ServiceAccount token のファイル（Pod にマウントした projected token） */
+export function getKappaasBlobTokenPath(): string {
+  return requireEnv("KAPPAAS_BLOB_TOKEN_PATH");
+}

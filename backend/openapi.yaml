@@ -632,7 +632,7 @@ components:
           description: 入っているグループの ID。未分類なら null
         imageUrl:
           type: string
-          description: 1ページ目の画像のプリサインド URL（15分有効）
+          description: 1ページ目の画像のプリサインド URL（15分有効。kappaas-blob が発行する）。画像が保管先にないときは空文字列
 
     MoveWritingRequest:
       type: object
