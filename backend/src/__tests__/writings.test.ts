@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { issueToken, useTestKeys } from "./helpers/tokens.js";
 import { validWritingBody } from "./helpers/fixtures.js";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 // ---------------------------------------------------------------------------
 // インメモリの DynamoDB と kappaas-blob
@@ -52,6 +53,22 @@ function request(method: string, path: string, token: string | null, body?: unkn
   });
 }
 
+/** client と同じく、本文を gzip で縮めて送る（Content-Encoding: gzip） */
+function requestGzip(method: string, path: string, token: string, body: Uint8Array | string) {
+  return app.request(path, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Encoding": "gzip" },
+    body: typeof body === "string" ? gzipSync(body) : body,
+  });
+}
+
+/** kappaas-blob に置いた筆跡（gzip）をほどいて読む */
+function storedStrokes(key: string): unknown {
+  const object = mockObjects.get(key)!;
+  expect(object.contentType).toBe("application/gzip");
+  return JSON.parse(gunzipSync(object.data).toString("utf8"));
+}
+
 /** 16 KB を超える筆跡（1点あたり 30 バイトほど） */
 function longStrokes() {
   const points = Array.from({ length: 1000 }, (_, i) => ({ x: i % 800, y: 20, t: i, p: 0.5 }));
@@ -93,9 +110,8 @@ describe("POST /writings", () => {
       imageKey: `writings/user-a/${writing.id}/image.png`,
     });
 
-    const strokes = mockObjects.get(`writings/user-a/${writing.id}/strokes.json`)!;
-    expect(strokes.contentType).toBe("application/json");
-    expect(JSON.parse(new TextDecoder().decode(strokes.data))).toEqual(validWritingBody().strokes);
+    // 筆跡は gzip で縮めて置く
+    expect(storedStrokes(`writings/user-a/${writing.id}/strokes.json`)).toEqual(validWritingBody().strokes);
     expect(mockObjects.get(`writings/user-a/${writing.id}/image.png`)!.contentType).toBe("image/png");
   });
 
@@ -136,6 +152,64 @@ describe("POST /writings", () => {
 
   test("トークンがなければ 401", async () => {
     expect((await request("POST", "/writings", null, validWritingBody())).status).toBe(401);
+  });
+
+  test("gzip で縮めた本文（Content-Encoding: gzip）も受け取る", async () => {
+    const res = await requestGzip("POST", "/writings", tokenA, JSON.stringify(validWritingBody({ strokes: longStrokes() })));
+    expect(res.status).toBe(201);
+    const { writing } = await res.json();
+    expect(storedStrokes(`writings/user-a/${writing.id}/strokes.json`)).toEqual(longStrokes());
+  });
+
+  test("ほどいた本文が上限（20 MB）を超えれば、縮めた本文が小さくても 413 で、何も保存しない", async () => {
+    // 21 MB の空白は、縮めると数十 KB になる
+    const body = `${" ".repeat(21 * 1024 * 1024)}${JSON.stringify(validWritingBody())}`;
+    const compressed = gzipSync(body);
+    expect(compressed.length).toBeLessThan(1024 * 1024);
+
+    const res = await requestGzip("POST", "/writings", tokenA, compressed);
+
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "データが大きすぎます" });
+    expect(mockTable.size).toBe(0);
+    expect(mockObjects.size).toBe(0);
+  });
+
+  test("gzip と言いながら壊れた本文は 400", async () => {
+    const res = await requestGzip("POST", "/writings", tokenA, new TextEncoder().encode("not gzip"));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "リクエストの形式が正しくありません" });
+  });
+
+  test("gzip 以外の Content-Encoding は 415", async () => {
+    const res = await app.request("/writings", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json", "Content-Encoding": "br" },
+      body: JSON.stringify(validWritingBody()),
+    });
+    expect(res.status).toBe(415);
+    expect(mockObjects.size).toBe(0);
+  });
+
+  test("筆跡と画像は、片方を置き終わるのを待たずに同時に置く", async () => {
+    const { putObject } = await import("../services/blob.js");
+    const mocked = vi.mocked(putObject);
+    const original = mocked.getMockImplementation()!;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    mocked.mockImplementation(async (...args) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      inFlight--;
+      return original(...args);
+    });
+    try {
+      await create(tokenA);
+    } finally {
+      mocked.mockImplementation(original);
+    }
+    expect(maxInFlight).toBe(2);
   });
 });
 
@@ -261,6 +335,18 @@ describe("GET /writings/:id", () => {
     expect(writing.strokes).toEqual([{ color: "#1a1a1a", width: 3, points }]);
   });
 
+  test("縮める前に置いた筆跡（gzip でない JSON）も読める", async () => {
+    const created = await create(tokenA);
+    mockObjects.set(`writings/user-a/${created.id}/strokes.json`, {
+      data: new TextEncoder().encode(JSON.stringify(validWritingBody().strokes)),
+      contentType: "application/json",
+    });
+
+    const { writing } = await (await request("GET", `/writings/${created.id}`, tokenA)).json();
+
+    expect(writing.strokes).toEqual(validWritingBody().strokes);
+  });
+
   test("筆跡を付けて返す", async () => {
     const created = await create(tokenA);
 
@@ -330,8 +416,7 @@ describe("PUT /writings/:id", () => {
     expect(item.imageKey).toBe(before.imageKey);
     // kappaas-blob では同じキーに上書きし、増やさない
     expect(mockObjects.size).toBe(2);
-    const stored = mockObjects.get(`writings/user-a/${created.id}/strokes.json`)!;
-    expect(JSON.parse(new TextDecoder().decode(stored.data))).toEqual(updatedStrokes);
+    expect(storedStrokes(`writings/user-a/${created.id}/strokes.json`)).toEqual(updatedStrokes);
 
     const detail = await (await request("GET", `/writings/${created.id}`, tokenA)).json();
     expect(detail.writing.strokes).toEqual(updatedStrokes);

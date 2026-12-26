@@ -3,8 +3,34 @@ import { DEFAULT_RULING, normalizeStoredStroke, type WritingInput } from "../con
 import type { Stroke, WritingDetail, WritingItem, WritingSummary } from "../types/index.js";
 import { deleteItem, getItem, putItem, query } from "./dynamo.js";
 import { deleteObjects, getDownloadUrl, getObject, putObject } from "./blob.js";
+import { gunzip, gzip, isGzip } from "../lib/gzip.js";
 
 const SK_PREFIX = "WRITING#";
+
+/**
+ * 筆跡は gzip で縮めて置く（JSON は数 MB になるが、1/8 ほどになる）。キーは strokes.json のまま。
+ * 前に縮めずに置いたものもあるので、読むときは先頭の2バイトで見分ける
+ */
+const STROKES_CONTENT_TYPE = "application/gzip";
+/** 置いた筆跡をほどくときの上限（受け取る本文の上限より十分大きく、壊れたデータでメモリを使い切らない） */
+const MAX_STORED_STROKES_BYTES = 64 * 1024 * 1024;
+
+async function encodeStrokes(strokes: Stroke[]): Promise<Uint8Array> {
+  return gzip(new TextEncoder().encode(JSON.stringify(strokes)));
+}
+
+async function decodeStrokes(data: Uint8Array): Promise<unknown[]> {
+  const json = isGzip(data) ? await gunzip(data, MAX_STORED_STROKES_BYTES) : data;
+  return JSON.parse(new TextDecoder().decode(json));
+}
+
+/** 筆跡と画像を同時に置く（順に置くより、kappaas-blob と S3 を往復する時間が短くなる） */
+async function putStrokesAndImage(strokesKey: string, imageKey: string, input: WritingInput): Promise<void> {
+  await Promise.all([
+    encodeStrokes(input.strokes).then((data) => putObject(strokesKey, data, STROKES_CONTENT_TYPE)),
+    putObject(imageKey, input.image, "image/png"),
+  ]);
+}
 
 export function userPk(userId: string): string {
   return `USER#${userId}`;
@@ -42,8 +68,7 @@ export async function createWriting(userId: string, input: WritingInput): Promis
   const imageKey = `${prefix}/image.png`;
 
   // kappaas-blob を先に書く。DynamoDB に書けなかったときに残るのは、一覧に出ないファイルだけになる
-  await putObject(strokesKey, new TextEncoder().encode(JSON.stringify(input.strokes)), "application/json");
-  await putObject(imageKey, input.image, "image/png");
+  await putStrokesAndImage(strokesKey, imageKey, input);
 
   const item: WritingItem = {
     PK: userPk(userId),
@@ -75,9 +100,8 @@ export async function updateWriting(
   const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
   if (!item) return null;
 
-  // 同じキーに上書きする
-  await putObject(item.strokesKey, new TextEncoder().encode(JSON.stringify(input.strokes)), "application/json");
-  await putObject(item.imageKey, input.image, "image/png");
+  // 同じキーに上書きする（前に縮めずに置いたものも、ここで縮めた形になる）
+  await putStrokesAndImage(item.strokesKey, item.imageKey, input);
 
   const updated: WritingItem = {
     ...item,
@@ -133,7 +157,7 @@ export async function getWriting(userId: string, id: string): Promise<WritingDet
   const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
   if (!item) return null;
   const object = await getObject(item.strokesKey);
-  const stored: unknown[] = object ? JSON.parse(new TextDecoder().decode(object.data)) : [];
+  const stored: unknown[] = object ? await decodeStrokes(object.data) : [];
   // 色と太さを選べるようにする前に保存した筆跡（点の配列だけ）も、いまの形で返す
   const strokes: Stroke[] = stored.map(normalizeStoredStroke);
   return { ...(await toSummary(item)), strokes };

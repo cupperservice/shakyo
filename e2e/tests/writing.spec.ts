@@ -19,12 +19,24 @@ test.describe("書く・編集する・削除する", () => {
     await page.getByRole("button", { name: "罫線を選ぶ" }).click();
     await page.getByRole("menuitem", { name: "無地" }).click();
 
+    // 本文は gzip で縮めて送る
+    const posted = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/writings");
     await save.click();
+    expect((await posted).headers()["content-encoding"]).toBe("gzip");
     await expect(page).toHaveURL("/writings");
     await expect(listItem(page, "E2E の手書き")).toBeVisible();
 
     const [saved] = await api.writings();
     expect(saved).toMatchObject({ title: "E2E の手書き", ruling: "plain", groupId: null, updatedAt: null });
+    // 書いた1画が残っている（縮めて置いた筆跡を読める）
+    const detail = await api.call<{ writing: { strokes: unknown[] } }>("GET", `/writings/${saved!.id}`);
+    expect(detail.writing.strokes).toHaveLength(1);
+
+    // サムネイルの画像は紙（1200×1680）の半分の大きさ
+    const thumbnail = page.getByRole("img", { name: "E2E の手書き" });
+    await expect
+      .poll(() => thumbnail.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+      .toEqual([600, 840]);
   });
 
   test("全部消すと保存できず、元に戻すで戻せる", async ({ authedPage: page }) => {
@@ -62,13 +74,18 @@ test.describe("書く・編集する・削除する", () => {
 
     await title.fill("直したあと");
     await drawStroke(page, 200);
+    const put = page.waitForRequest((r) => r.method() === "PUT" && new URL(r.url()).pathname === `/api/writings/${writing.id}`);
     await save.click();
+    expect((await put).headers()["content-encoding"]).toBe("gzip");
     await expect(page).toHaveURL("/writings");
     await expect(listItem(page, "直したあと")).toBeVisible();
 
     const [updated] = await api.writings();
     expect(updated).toMatchObject({ id: writing.id, title: "直したあと", ruling: "lined" });
     expect(updated!.updatedAt).not.toBeNull();
+    // 前の1画（API で縮めずに送ったもの）に、書き足した1画が加わっている
+    const detail = await api.call<{ writing: { strokes: unknown[] } }>("GET", `/writings/${writing.id}`);
+    expect(detail.writing.strokes).toHaveLength(2);
 
     await listItem(page, "直したあと").click();
     await expect(page.getByText(/（更新 /)).toBeVisible();

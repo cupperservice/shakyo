@@ -300,15 +300,23 @@ export function usedPageCount(strokes: Stroke[], pageHeight: number): number {
 }
 
 /**
- * 保存用の PNG（data URL）を作る。1ページ目だけを、罫線を入れずに描く。
+ * 保存する画像の縮尺。画像は一覧のサムネイル（カードでも幅 300px ほど）にしか使わないので半分にし、送る量を減らす
+ * （詳細画面は筆跡から描き直すので、画像の大きさは関係ない）
+ */
+export const THUMBNAIL_SCALE = 0.5;
+
+/**
+ * 保存用の PNG（data URL）を作る。1ページ目だけを、罫線を入れずに、THUMBNAIL_SCALE の大きさで描く。
  * iPad の Safari は大きすぎる canvas を作れないため、全ページを1枚にはしない（詳細画面は筆跡から描き直す）
  */
 export function firstPageToPngDataUrl(strokes: Stroke[], width: number, pageHeight: number): string {
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = pageHeight;
+  canvas.width = Math.round(width * THUMBNAIL_SCALE);
+  canvas.height = Math.round(pageHeight * THUMBNAIL_SCALE);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas を使えません");
+  // 筆跡の座標（width × pageHeight）のまま描き、全体を縮める
+  ctx.scale(canvas.width / width, canvas.height / pageHeight);
   // 罫線は画面に出すだけで、画像には入れない
   renderPage(ctx, strokes, 0, width, pageHeight, { ruling: "plain" });
   return canvas.toDataURL("image/png");

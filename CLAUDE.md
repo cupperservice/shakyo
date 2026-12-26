@@ -143,12 +143,16 @@ cd services && docker-compose up
   - `roles` に `user`（Cognito のグループ `shakyo:user`）がなければ 403。ログインのときにも確かめる
   - `sub` を利用者 ID にする
 - client はアクセストークン（15分）とリフレッシュトークンを sessionStorage に置き、401 なら1回だけ取り直す
+  - API を呼ぶ前に、アクセストークンの `exp` を見て残りが1分を切っていれば先に取り直す（`client/src/lib/api.ts` の `refreshIfExpiring`）。A4 一枚を書くと15分を超えることが多く、401 で数 MB の本文を送り直さないようにするため
 - 環境変数: `KAPPAAS_AUTH_URL`（例: `http://kappaas-auth:8080`。`/v1` は付けない）、`KAPPAAS_ISSUER`
 
 ### 筆跡と画像の保管（kappaas-blob）
 - backend の `services/blob.ts` が kappaas-blob の `/v1/objects`・`/v1/download-urls` を呼ぶ（時間切れ 10 秒）。S3 を直接は使わない
 - 認証は shakyo-backend の ServiceAccount token（audience `kappaas-blob`）。クラスタでは projected token を、ローカル・CI では `services/init-blob.sh` が作るトークンを `KAPPAAS_BLOB_TOKEN_PATH` に置く。kubelet が入れ替えるので、リクエストのたびにファイルから読み直す
 - 画像はブラウザに kappaas-blob が発行するプリサインド URL（15分）で見せる
+- 保存・編集の本文は、client が gzip で縮めて送る（`Content-Encoding: gzip`。`CompressionStream` がなければ縮めない）。backend は gzip と縮めないものの両方を受け取り、ほどいた大きさにも 20 MB の上限を掛ける（`lib/gzip.ts`）
+- 筆跡は gzip で縮めて置く（`application/gzip`、キーは `strokes.json` のまま）。縮めていない前のものも読めるよう、先頭の2バイトで見分ける。筆跡と画像は同時に置く
+- 画像は一覧のサムネイルにしか使わないので、紙の半分（600×840）で作る（`client/src/lib/handwriting.ts` の `THUMBNAIL_SCALE`）
 - 環境変数: `KAPPAAS_BLOB_URL`（例: `http://kappaas-blob:8080`。`/v1` は付けない）、`KAPPAAS_BLOB_TOKEN_PATH`
 
 ### DynamoDB・kappaas-blob のデータ構造
