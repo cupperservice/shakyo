@@ -32,6 +32,27 @@ aws cloudformation deploy --region ap-northeast-1 --stack-name shakyo-dynamodb-<
 
 kappaas-apps の `services/shakyo/overlays/<env>/` で環境ごとに入れる。kappaas-blob のバケットを変えたときは、ここも変える。
 
+## backend の調べもの用の環境変数
+
+| 変数 | 内容 |
+|---|---|
+| `TIMING_LOG` | `true` のとき、手書きの API（`/writings`）の要求ごとに、処理ごとの時間（ミリ秒）を1行のログに出す（`message` が `… timing`）。開発（kappaas-apps の `overlays/dev`）だけで有効にする |
+
+ログの `timings_ms` の名前:
+
+| 名前 | 処理 |
+|---|---|
+| `readBody` | 本文を受け取り終わるまで（ブラウザからの送信を含む） |
+| `gunzipBody`・`parseJson`・`validate` | 本文をほどく・JSON を読む・入力を確かめる |
+| `encodeStrokes` | 置く筆跡を gzip で縮める |
+| `gunzipStrokes`・`parseStrokes` | 読んだ筆跡をほどく・JSON を読む |
+| `blob.putStrokes`・`blob.putImage`・`blob.getStrokes`・`blob.downloadUrl` | kappaas-blob の呼び出し（S3 と、サイドカーで AWS の認証情報を取る時間を含む）。筆跡と画像は同時に置く |
+| `dynamo.getItem`・`dynamo.putItem`・`dynamo.query` | DynamoDB の呼び出し |
+
+- 同じ名前を何度も呼んだとき（一覧の `blob.downloadUrl` など）は足した値。同時に動いたものも足すので、`total_ms` を超えることがある
+- `total_ms` から各処理の合計を引いた残りは、認証（トークンの検証）など
+- 利用者の ID と手書きの ID は出さない（パスの ID は `:id` にする）
+
 ## イメージを更新する
 
 1. main にマージすると、CI が `ghcr.io/cupperservice/shakyo-backend`・`shakyo-client` を push する（タグは `backend/`・`client/` のツリーハッシュ。`git rev-parse HEAD:backend` で分かる）

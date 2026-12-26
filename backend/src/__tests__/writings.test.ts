@@ -487,6 +487,69 @@ describe("DELETE /writings/:id", () => {
   });
 });
 
+describe("処理ごとの時間のログ（TIMING_LOG）", () => {
+  /** 要求のあいだに stdout へ出た timing のログ */
+  async function timingLogs(run: () => Promise<unknown>): Promise<Record<string, unknown>[]> {
+    const lines: string[] = [];
+    const spy = vi.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    try {
+      await run();
+    } finally {
+      spy.mockRestore();
+    }
+    return lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((entry) => String(entry.message).endsWith(" timing"));
+  }
+
+  test("TIMING_LOG=true なら、保存・編集・読み込みの処理ごとの時間を1行ずつ出す。ID は出さない", async () => {
+    vi.stubEnv("TIMING_LOG", "true");
+    try {
+      const created = await create(tokenA);
+      const logs = await timingLogs(async () => {
+        await requestGzip("PUT", `/writings/${created.id}`, tokenA, JSON.stringify(validWritingBody({ title: "直した" })));
+        await request("GET", `/writings/${created.id}`, tokenA);
+      });
+
+      expect(logs.map((entry) => entry.message)).toEqual(["PUT /writings/:id timing", "GET /writings/:id timing"]);
+      const [put, get] = logs as [Record<string, unknown>, Record<string, unknown>];
+      expect(put.status).toBe(200);
+      expect(typeof put.total_ms).toBe("number");
+      expect(Object.keys(put.timings_ms as object).sort()).toEqual(
+        [
+          "blob.downloadUrl",
+          "blob.putImage",
+          "blob.putStrokes",
+          "dynamo.getItem",
+          "dynamo.putItem",
+          "encodeStrokes",
+          "gunzipBody",
+          "parseJson",
+          "readBody",
+          "validate",
+        ].sort()
+      );
+      expect(Object.keys(get.timings_ms as object).sort()).toEqual(
+        ["blob.downloadUrl", "blob.getStrokes", "dynamo.getItem", "gunzipStrokes", "parseStrokes"].sort()
+      );
+      const text = JSON.stringify(logs);
+      expect(text).not.toContain(created.id);
+      expect(text).not.toContain("user-a");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test("TIMING_LOG がなければ出さない", async () => {
+    const created = await create(tokenA);
+    const logs = await timingLogs(() => request("GET", `/writings/${created.id}`, tokenA));
+    expect(logs).toEqual([]);
+  });
+});
+
 describe("GET /health", () => {
   test("認証なしで 200", async () => {
     expect((await app.request("/health")).status).toBe(200);
