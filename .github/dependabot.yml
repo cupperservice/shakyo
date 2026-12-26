@@ -50,3 +50,9 @@ updates:
       # Node のメジャー更新（25 などの非 LTS を含む）は手動で行う
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+
+  # services/docker-compose.yml（LocalStack・cognito-local。上がったら .github/workflows/build.yaml の E2E も合わせる）
+  - package-ecosystem: docker-compose
+    directory: /services
+    schedule:
+      interval: weekly

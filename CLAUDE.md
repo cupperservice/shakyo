@@ -32,7 +32,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - リモートは https://github.com/cupperservice/shakyo 。ブランチを push して main 向けの PR を作り、ユーザーが GitHub でマージする（ローカルで main にマージしない）
   - マージされたら、作業ブランチにいるまま `git fetch origin main:main` で main を進めてから `git switch main` する（docker の bind mount が消えないよう、古い main には切り替えない）
 - シークレット・認証情報をコミットしない（`.env` は `.gitignore` に含める。`services/.env.auth` も）
-- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client・e2e の npm（minor・patch はまとめて1つの PR）、Dockerfile と Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）、GitHub Actions の PR が来る
+- 依存の更新は Dependabot（`.github/dependabot.yml`）。週1回、backend・client・e2e の npm（minor・patch はまとめて1つの PR）、Dockerfile と Dockerfile.dev のベースイメージ（Node のメジャー更新は除く）、`services/docker-compose.yml` のイメージ（LocalStack・cognito-local）、GitHub Actions の PR が来る
+  - GitHub Actions はコミットの SHA、ベースイメージ・LocalStack・cognito-local はダイジェストで固定している（タグを付け替えられても中身が変わらないように）。Dependabot は SHA・ダイジェストごと上げる
+  - CI の E2E が使う LocalStack・cognito-local は `docker-compose.yml` と同じものにする。Dependabot は workflow の `docker run` を上げないので、`docker-compose.yml` が上がったら手で合わせる
   - client の依存が変わる PR を取り込んだら、client のイメージを作り直す（node_modules はイメージの中にある）
 
 ## 仕様
@@ -64,7 +66,7 @@ pnpm lint       # eslint src/
 ### CI（`.github/workflows/build.yaml`。kakeibon と同じ形）
 - main 向けの PR と main への push で動く。`backend/`・`client/` のツリーハッシュをイメージのタグにし、GHCR にそのタグのイメージがもうあれば何もしない
 - backend に変更があれば lint とユニットテスト、client に変更があれば lint
-- 本番用の Dockerfile（`backend/Dockerfile`・`client/Dockerfile`）でイメージを作り、LocalStack・cognito-local・kappaas-auth（`ghcr.io/cupperservice/kappaas-auth:latest`）・kappaas-blob（`ghcr.io/cupperservice/kappaas-blob:latest`）と並べて E2E テストを流す。cognito-local の準備は `services/init-cognito.sh`、kappaas-blob の鍵とトークンは `services/init-blob.sh`（どちらもローカルと同じもの）
+- 本番用の Dockerfile（`backend/Dockerfile`・`client/Dockerfile`）でイメージを作り、LocalStack・cognito-local（版とダイジェストで固定）・kappaas-auth（`ghcr.io/cupperservice/kappaas-auth:latest`）・kappaas-blob（`ghcr.io/cupperservice/kappaas-blob:latest`）と並べて E2E テストを流す。cognito-local の準備は `services/init-cognito.sh`、kappaas-blob の鍵とトークンは `services/init-blob.sh`（どちらもローカルと同じもの）
 - main への push で E2E が通ったら、`ghcr.io/cupperservice/shakyo-backend:<ツリーハッシュ>`・`shakyo-client:<ツリーハッシュ>` を push する
 - 要る設定: Secret `LOCALSTACK_AUTH_TOKEN`。kappaas-auth と kappaas-blob のパッケージの「Manage Actions access」で shakyo に Read
 - `e2e/` だけを変えたときは、イメージが変わらないので E2E は動かない（手元で流す）
@@ -94,7 +96,7 @@ cd services && docker-compose up
 - kappaas-auth は `../kappaas-auth`、kappaas-blob は `../kappaas-blob`（shakyo と同じフォルダ）からビルドする。kappaas-blob は LocalStack の S3（バケット `kappaas-blob-local`）を使う
 - ローカルの利用者: `user@example.com`（shakyo:user あり）、`norole@example.com`（なし）。パスワードは `shakyo-local-password`
 - ポート: client 3000、backend 8080、kappaas-auth 8081、kappaas-blob 8082、LocalStack 4566、cognito-local 9229
-- iPad から開くときは、`services/.env` に `ALLOWED_DEV_ORIGINS=<Mac の IP>`（Next.js の開発サーバーが別の端末に開発用のファイルを配るため。`client/next.config.ts` の allowedDevOrigins）と `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566`（kappaas-blob が発行する画像のプリサインド URL のホスト。既定は localhost）を書く
+- iPad から開くときは、`services/.env` に `ALLOWED_DEV_ORIGINS=<Mac の IP>`（Next.js の開発サーバーが別の端末に開発用のファイルを配るため。`client/next.config.ts` の allowedDevOrigins）と `S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566`（kappaas-blob が発行する画像のプリサインド URL のホスト。既定は localhost）を書く。client の CSP は画像の取得元に `S3_PUBLIC_ENDPOINT` を使う（`IMAGE_ORIGINS`）ので、変えたら client も作り直す（`docker-compose up -d client`）
 
 ### スキル（`.claude/skills/`。ユーザーが打ったときだけ動く）
 ```
@@ -121,6 +123,15 @@ cd services && docker-compose up
 `client/src/lib/api.ts` のベース URL は `/api`。
 `client/src/app/api/[...path]/route.ts` が `/api/*` へのリクエストを
 環境変数 `BACKEND_BASE_URL`（デフォルト: `http://localhost:8080`）にプロキシする（kakeibon と同じ）。
+
+### セキュリティのヘッダー（client）
+- `client/src/proxy.ts` が画面（HTML）に Content-Security-Policy を付ける。スクリプトは要求ごとの nonce（`'strict-dynamic'`）を持つものだけを動かす。トークンを sessionStorage に置いているので、XSS の穴ができてもトークンを盗むスクリプトを動かせないようにするため
+  - Next.js は要求の CSP から nonce を読んで自分のスクリプトに付けるので、画面は要求ごとに描く（`app/layout.tsx` の `connection()`）。ビルドのときに作った画面には nonce を付けられない
+  - スタイルはインラインを許す（MUI が style 属性と、動きながら足す `<style>` を使うため）
+  - 画像は kappaas-blob の署名付き URL（S3）から読むので、取得元を環境変数 `IMAGE_ORIGINS` で渡す（起動した環境の値を読む。ないと画像が止まる）
+  - 開発サーバー（`NODE_ENV=development`）だけ `'unsafe-eval'` を足す（React がエラーの表示に使う）
+  - 外部のスクリプト・フォント・接続先を足すときは、CSP も直す
+- `client/next.config.ts` の `headers()` が、API の中継を含むすべての応答に `X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Referrer-Policy: same-origin`・`Permissions-Policy` を付ける。`X-Powered-By` は出さない
 
 ### 認証（kappaas-auth）
 - kappaas-auth はインターネットに出ていないため、ブラウザからは呼ばず、backend の `/auth/*` が代わりに呼ぶ（`services/kappaas-auth.ts`）

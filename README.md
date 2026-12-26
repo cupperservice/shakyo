@@ -43,6 +43,8 @@ ALLOWED_DEV_ORIGINS=<Mac の IP>
 S3_PUBLIC_ENDPOINT=http://<Mac の IP>:4566
 ```
 
+client の CSP も `S3_PUBLIC_ENDPOINT` の取得元からだけ画像を読むので、変えたら client を作り直す（`docker-compose up -d client`）。
+
 Mac の IP は `ipconfig getifaddr en0` で調べる。
 
 やり直すときは、`docker-compose down` してから `services/.env.auth`・`services/.env.blob`・`services/kappaas-blob-token` と `services/cognito-local/data` を消し、`setup-local-auth.sh` を実行し直す。

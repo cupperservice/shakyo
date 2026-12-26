@@ -7,7 +7,7 @@ shakyo は kappaas のクラスタで動かす。マニフェストは kappaas-a
 |---|---|---|
 | DynamoDB | `shakyo-prod`（スタック `shakyo-dynamodb-prod`） | `shakyo-dev`（スタック `shakyo-dynamodb-dev`） |
 | 筆跡と画像 | kappaas-blob（クラスタ内の `http://kappaas-blob.kappaas-blob.svc.cluster.local:8080`）。shakyo のバケットはない | ← |
-| URL | `https://shakyo.kappa-as.com`（Cloudflare Tunnel）、LAN 内は `http://shakyo.local` | `https://shakyo-dev.local`（LAN 内だけ） |
+| URL | `https://shakyo.kappa-as.com`（Cloudflare Tunnel）、LAN 内は `https://shakyo.local` | `https://shakyo-dev.local`（LAN 内だけ） |
 
 ## AWS のリソースを作る
 
@@ -22,6 +22,15 @@ aws cloudformation deploy --region ap-northeast-1 --stack-name shakyo-dynamodb-<
 - テーブルはスタックを消しても残る（`DeletionPolicy: Retain`）
 - 筆跡と画像は kappaas-blob に置く。kappaas-blob の `BLOB_CLIENTS` に shakyo-backend の ServiceAccount が登録されている必要がある（kappaas-apps の `docs/operations/kappaas-blob.md`）
 - 名前を変えるときは、kappaas-apps の `aws/rolesanywhere.yaml`（backend の権限）と `services/shakyo/overlays/<env>/patches/backend/configmap-patch.yaml` も変える
+
+## client の環境変数
+
+| 変数 | 内容 |
+|---|---|
+| `BACKEND_BASE_URL` | `/api/*` の中継先（backend の Service） |
+| `IMAGE_ORIGINS` | 手書きの画像を読む取得元（CSP の img-src に足す。空白かカンマ区切り）。kappaas-blob が出す署名付き URL のホストで、`https://kappaas-blob-<env>-391726422976.s3.ap-northeast-1.amazonaws.com`。ないと一覧の画像が CSP で止まる |
+
+kappaas-apps の `services/shakyo/overlays/<env>/` で環境ごとに入れる。kappaas-blob のバケットを変えたときは、ここも変える。
 
 ## イメージを更新する
 
