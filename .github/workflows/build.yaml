@@ -227,6 +227,9 @@ jobs:
     - name: Start kappaas-blob
       run: |
         ./services/init-blob.sh .env.blob kappaas-blob-token
+        # backend のイメージは UID 1000 で動き、init-blob.sh が自分だけ読めるようにしたトークン（runner の所有）を読めない。
+        # クラスタの projected token と同じく、誰でも読めるようにする（CI のためだけに作ったトークン）
+        chmod 644 services/kappaas-blob-token
         docker run -d --name kappaas-blob \
           --network shakyo-e2e \
           --env-file services/.env.blob \

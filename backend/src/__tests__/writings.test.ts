@@ -52,6 +52,12 @@ function request(method: string, path: string, token: string | null, body?: unkn
   });
 }
 
+/** 16 KB を超える筆跡（1点あたり 30 バイトほど） */
+function longStrokes() {
+  const points = Array.from({ length: 1000 }, (_, i) => ({ x: i % 800, y: 20, t: i, p: 0.5 }));
+  return [{ color: "#1a1a1a", width: 3, points }];
+}
+
 async function create(token: string, overrides: Record<string, unknown> = {}) {
   const res = await request("POST", "/writings", token, validWritingBody(overrides));
   expect(res.status).toBe(201);
@@ -121,6 +127,11 @@ describe("POST /writings", () => {
   test("本文が大きすぎれば 413", async () => {
     const res = await request("POST", "/writings", tokenA, { image: "a".repeat(21 * 1024 * 1024) });
     expect(res.status).toBe(413);
+  });
+
+  test("ほかの API の上限（16 KB）より大きい手書きも保存できる", async () => {
+    const res = await request("POST", "/writings", tokenA, validWritingBody({ strokes: longStrokes() }));
+    expect(res.status).toBe(201);
   });
 
   test("トークンがなければ 401", async () => {
@@ -274,6 +285,12 @@ describe("GET /writings/:id", () => {
 });
 
 describe("PUT /writings/:id", () => {
+  test("ほかの API の上限（16 KB）より大きい手書きでも置き換えられる", async () => {
+    const created = await create(tokenA);
+    const res = await request("PUT", `/writings/${created.id}`, tokenA, validWritingBody({ strokes: longStrokes() }));
+    expect(res.status).toBe(200);
+  });
+
   const updatedStrokes = [
     {
       color: "#d32f2f",
