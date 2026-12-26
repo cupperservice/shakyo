@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { structuredLogger, logEvent } from "./middleware/logger.js";
 import auth from "./routes/auth.js";
 import groups from "./routes/groups.js";
@@ -8,6 +9,24 @@ import { checkDynamoDB } from "./services/dynamo.js";
 const app = new Hono();
 
 app.use("*", structuredLogger());
+
+// 本文はメモリに読み込むため、上限がないと大きな本文で落とせる（/auth/login はログインしなくても呼べる）。
+// JSON で受け取るのはメールアドレス・トークン・グループ名程度なので、既定は小さくする
+const DEFAULT_MAX_BODY_BYTES = 16 * 1024;
+const WRITING_ID_PATH = /^\/writings\/[^/]+$/;
+
+const defaultBodyLimit = bodyLimit({
+  maxSize: DEFAULT_MAX_BODY_BYTES,
+  onError: (c) => c.json({ error: "データが大きすぎます" }, 413),
+});
+
+/** 手書きの保存・編集は画像と筆跡を送るので、routes/writings.ts の上限（MAX_WRITING_BODY_BYTES）に任せる */
+function isWritingUpload(c: Context): boolean {
+  const { method, path } = c.req;
+  return (method === "POST" && path === "/writings") || (method === "PUT" && WRITING_ID_PATH.test(path));
+}
+
+app.use("*", async (c, next) => (isWritingUpload(c) ? next() : defaultBodyLimit(c, next)));
 
 app.route("/auth", auth);
 app.route("/writings", writings);

@@ -65,6 +65,23 @@ describe("POST /auth/login", () => {
     expect(sentHeaders(calls[0]!)["X-Forwarded-For"]).toBeTruthy();
   });
 
+  test("本文が 16 KB を超えれば、kappaas-auth に送らずに 413", async () => {
+    mockKappaasAuth(() => jsonResponse(500, {}));
+    const body = JSON.stringify({ email: "a@example.com", password: "a".repeat(17 * 1024) });
+
+    // Content-Length があるとき（読む前に断る）と、ないとき（chunked。読みながら数えて断る）
+    const declared = await app.request("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": String(body.length) },
+      body,
+    });
+    const chunked = await post("/auth/login", { email: "a@example.com", password: "a".repeat(17 * 1024) });
+
+    expect(declared.status).toBe(413);
+    expect(chunked.status).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+
   test("信頼するプロキシの数が決まっていれば、X-Forwarded-For の右端を利用者の IP として送る", async () => {
     vi.stubEnv("TRUSTED_PROXY_COUNT", "1");
     try {

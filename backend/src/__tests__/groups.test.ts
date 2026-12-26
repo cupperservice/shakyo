@@ -97,6 +97,12 @@ describe("グループを作る・名前を変える", () => {
     expect(groups[0]).toEqual({ id: expect.any(String), name: expect.any(String), createdAt: expect.any(String) });
   });
 
+  test("本文が 16 KB を超えれば 413 で、作らない", async () => {
+    const res = await request("POST", "/groups", tokenA, { name: "詩", padding: "a".repeat(17 * 1024) });
+    expect(res.status).toBe(413);
+    expect([...mockTable.keys()].some((key) => key.includes("GROUP#"))).toBe(false);
+  });
+
   test("名前がない・長すぎるときは 400", async () => {
     expect((await request("POST", "/groups", tokenA, { name: " " })).status).toBe(400);
     expect((await request("POST", "/groups", tokenA, { name: "あ".repeat(51) })).status).toBe(400);
@@ -129,6 +135,12 @@ describe("グループを作る・名前を変える", () => {
 });
 
 describe("PATCH /writings/:id（グループに入れる）", () => {
+  test("本文が 16 KB を超えれば 413", async () => {
+    const writing = await create(tokenA);
+    const res = await request("PATCH", `/writings/${writing.id}`, tokenA, { groupId: null, padding: "a".repeat(17 * 1024) });
+    expect(res.status).toBe(413);
+  });
+
   test("グループに入れ、null で未分類に戻す。更新日時は変えない", async () => {
     const group = await createGroup(tokenA, "詩");
     const writing = await create(tokenA);
