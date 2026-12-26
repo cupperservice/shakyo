@@ -153,6 +153,11 @@ cd services && docker-compose up
 - 保存・編集の本文は、client が gzip で縮めて送る（`Content-Encoding: gzip`。`CompressionStream` がなければ縮めない）。backend は gzip と縮めないものの両方を受け取り、ほどいた大きさにも 20 MB の上限を掛ける（`lib/gzip.ts`）
 - 筆跡は gzip で縮めて置く（`application/gzip`、キーは `strokes.json` のまま）。縮めていない前のものも読めるよう、先頭の2バイトで見分ける。筆跡と画像は同時に置く
 - 画像は一覧のサムネイルにしか使わないので、紙の半分（600×840）で作る（`client/src/lib/handwriting.ts` の `THUMBNAIL_SCALE`）
+
+### 処理ごとの時間のログ（調べもの用）
+- 環境変数 `TIMING_LOG=true` のとき、`/writings` の要求ごとに処理ごとの時間を1行のログに出す（`lib/timing.ts`。AsyncLocalStorage で要求ごとに集める）。クラスタでは開発だけで有効にする
+- 測りたい処理は `timed("名前", () => …)`（同期なら `timedSync`）で囲む。測っていない要求ではそのまま呼ぶだけ
+- 名前の一覧は [docs/deploy.md](docs/deploy.md)
 - 環境変数: `KAPPAAS_BLOB_URL`（例: `http://kappaas-blob:8080`。`/v1` は付けない）、`KAPPAAS_BLOB_TOKEN_PATH`
 
 ### DynamoDB・kappaas-blob のデータ構造

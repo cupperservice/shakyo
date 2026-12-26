@@ -4,6 +4,7 @@ import type { Stroke, WritingDetail, WritingItem, WritingSummary } from "../type
 import { deleteItem, getItem, putItem, query } from "./dynamo.js";
 import { deleteObjects, getDownloadUrl, getObject, putObject } from "./blob.js";
 import { gunzip, gzip, isGzip } from "../lib/gzip.js";
+import { timed, timedSync } from "../lib/timing.js";
 
 const SK_PREFIX = "WRITING#";
 
@@ -16,19 +17,21 @@ const STROKES_CONTENT_TYPE = "application/gzip";
 const MAX_STORED_STROKES_BYTES = 64 * 1024 * 1024;
 
 async function encodeStrokes(strokes: Stroke[]): Promise<Uint8Array> {
-  return gzip(new TextEncoder().encode(JSON.stringify(strokes)));
+  return timed("encodeStrokes", () => gzip(new TextEncoder().encode(JSON.stringify(strokes))));
 }
 
 async function decodeStrokes(data: Uint8Array): Promise<unknown[]> {
-  const json = isGzip(data) ? await gunzip(data, MAX_STORED_STROKES_BYTES) : data;
-  return JSON.parse(new TextDecoder().decode(json));
+  const json = isGzip(data) ? await timed("gunzipStrokes", () => gunzip(data, MAX_STORED_STROKES_BYTES)) : data;
+  return timedSync("parseStrokes", () => JSON.parse(new TextDecoder().decode(json)));
 }
 
 /** 筆跡と画像を同時に置く（順に置くより、kappaas-blob と S3 を往復する時間が短くなる） */
 async function putStrokesAndImage(strokesKey: string, imageKey: string, input: WritingInput): Promise<void> {
   await Promise.all([
-    encodeStrokes(input.strokes).then((data) => putObject(strokesKey, data, STROKES_CONTENT_TYPE)),
-    putObject(imageKey, input.image, "image/png"),
+    encodeStrokes(input.strokes).then((data) =>
+      timed("blob.putStrokes", () => putObject(strokesKey, data, STROKES_CONTENT_TYPE))
+    ),
+    timed("blob.putImage", () => putObject(imageKey, input.image, "image/png")),
   ]);
 }
 
@@ -53,7 +56,7 @@ async function toSummary(item: WritingItem): Promise<WritingSummary> {
     updatedAt: item.updatedAt ?? null,
     groupId: item.groupId ?? null,
     // 画像は保存のときに DynamoDB より先に書くので、ふつうはある。なくても一覧全体は返せるよう、空の URL にする
-    imageUrl: (await getDownloadUrl(item.imageKey)) ?? "",
+    imageUrl: (await timed("blob.downloadUrl", () => getDownloadUrl(item.imageKey))) ?? "",
   };
 }
 
@@ -84,7 +87,7 @@ export async function createWriting(userId: string, input: WritingInput): Promis
     strokesKey,
     imageKey,
   };
-  await putItem({ ...item });
+  await timed("dynamo.putItem", () => putItem({ ...item }));
   return toSummary(item);
 }
 
@@ -97,7 +100,7 @@ export async function updateWriting(
   id: string,
   input: WritingInput
 ): Promise<WritingSummary | null> {
-  const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
+  const item = await timed("dynamo.getItem", () => getItem<WritingItem>(userPk(userId), writingSk(id)));
   if (!item) return null;
 
   // 同じキーに上書きする（前に縮めずに置いたものも、ここで縮めた形になる）
@@ -112,7 +115,7 @@ export async function updateWriting(
     ruling: input.ruling,
     updatedAt: new Date().toISOString(),
   };
-  await putItem({ ...updated });
+  await timed("dynamo.putItem", () => putItem({ ...updated }));
   return toSummary(updated);
 }
 
@@ -146,7 +149,7 @@ export async function ungroupWritings(userId: string, groupId: string): Promise<
 
 /** 自分の手書きの一覧（新しい順） */
 export async function listWritings(userId: string): Promise<WritingSummary[]> {
-  const items = await query<WritingItem>(userPk(userId), SK_PREFIX);
+  const items = await timed("dynamo.query", () => query<WritingItem>(userPk(userId), SK_PREFIX));
   // ULID は時刻順に並ぶので、SK の降順が新しい順になる
   items.sort((a, b) => (a.SK < b.SK ? 1 : a.SK > b.SK ? -1 : 0));
   return Promise.all(items.map(toSummary));
@@ -154,9 +157,9 @@ export async function listWritings(userId: string): Promise<WritingSummary[]> {
 
 /** 自分の手書き1件。ほかの利用者のものや、ないものは null */
 export async function getWriting(userId: string, id: string): Promise<WritingDetail | null> {
-  const item = await getItem<WritingItem>(userPk(userId), writingSk(id));
+  const item = await timed("dynamo.getItem", () => getItem<WritingItem>(userPk(userId), writingSk(id)));
   if (!item) return null;
-  const object = await getObject(item.strokesKey);
+  const object = await timed("blob.getStrokes", () => getObject(item.strokesKey));
   const stored: unknown[] = object ? await decodeStrokes(object.data) : [];
   // 色と太さを選べるようにする前に保存した筆跡（点の配列だけ）も、いまの形で返す
   const strokes: Stroke[] = stored.map(normalizeStoredStroke);

@@ -10,6 +10,7 @@ import {
 import { validateMoveInput } from "../config/group-validation.js";
 import { getGroup } from "../services/group.js";
 import { GzipTooLargeError, gunzip } from "../lib/gzip.js";
+import { timed, timedSync, timingLogger } from "../lib/timing.js";
 import { authMiddleware, type AuthVariables } from "../middleware/auth.js";
 import {
   createWriting,
@@ -22,6 +23,8 @@ import {
 
 const writings = new Hono<{ Variables: AuthVariables }>();
 
+// TIMING_LOG=true のときだけ、処理ごとの時間をログに出す（認証の時間も含めるため、先に置く）
+writings.use("*", timingLogger());
 writings.use("*", authMiddleware);
 
 writings.get("/", async (c) => {
@@ -41,10 +44,11 @@ type ReadResult = { ok: true; value: WritingInput } | { ok: false; error: string
  */
 async function readBodyText(c: Context): Promise<{ ok: true; text: string } | Extract<ReadResult, { ok: false }>> {
   const encoding = (c.req.header("Content-Encoding") ?? "identity").trim().toLowerCase();
-  if (encoding === "identity") return { ok: true, text: await c.req.text() };
+  if (encoding === "identity") return { ok: true, text: await timed("readBody", () => c.req.text()) };
   if (encoding !== "gzip") return { ok: false, error: "この Content-Encoding には対応していません", status: 415 };
   try {
-    const data = await gunzip(new Uint8Array(await c.req.arrayBuffer()), MAX_WRITING_BODY_BYTES);
+    const compressed = await timed("readBody", () => c.req.arrayBuffer());
+    const data = await timed("gunzipBody", () => gunzip(new Uint8Array(compressed), MAX_WRITING_BODY_BYTES));
     return { ok: true, text: new TextDecoder().decode(data) };
   } catch (error) {
     if (error instanceof GzipTooLargeError) return { ok: false, error: "データが大きすぎます", status: 413 };
@@ -58,11 +62,11 @@ async function readWritingInput(c: Context): Promise<ReadResult> {
   if (!read.ok) return read;
   let body: unknown;
   try {
-    body = JSON.parse(read.text);
+    body = timedSync("parseJson", () => JSON.parse(read.text));
   } catch {
     return { ok: false, error: "リクエストの形式が正しくありません", status: 400 };
   }
-  const result: ValidationResult<WritingInput> = validateWritingInput(body);
+  const result: ValidationResult<WritingInput> = timedSync("validate", () => validateWritingInput(body));
   return result.ok ? result : { ...result, status: 400 };
 }
 
