@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { Api, login } from "./fixtures";
 import { E2E_EMAIL, NO_ROLE_EMAIL, PASSWORD } from "./users";
+
+/** 署名のない、期限（exp）だけを持つ JWT の形の文字列。backend に送れば 401 になる */
+function fakeAccessToken(expiresInSeconds: number): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
+  return `${encode({ alg: "ES256", typ: "at+jwt" })}.${encode({ sub: "e2e", exp })}.invalid`;
+}
 
 test.describe("ログイン", () => {
   test("トップの「ログイン」からログインすると一覧へ移り、ログアウトでトップへ戻る", async ({ page }) => {
@@ -48,5 +56,36 @@ test.describe("ログイン", () => {
     await page.getByRole("button", { name: "ログイン" }).click();
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page).toHaveURL("/login");
+  });
+
+  test("アクセストークンが切れかけていれば、API を呼ぶ前に取り直し、401 を受けない", async ({ page }) => {
+    const tokens = await login();
+    const api = new Api(tokens.accessToken);
+    await api.reset();
+    await api.createWriting("取り直しの確認");
+
+    // 残り 30 秒のアクセストークン（このまま送ると 401）と、本物のリフレッシュトークンを置く
+    const expiring = fakeAccessToken(30);
+    await page.addInitScript(
+      ({ accessToken, refreshToken }) => {
+        if (!sessionStorage.getItem("accessToken")) {
+          sessionStorage.setItem("accessToken", accessToken);
+          sessionStorage.setItem("refreshToken", refreshToken);
+        }
+      },
+      { accessToken: expiring, refreshToken: tokens.refreshToken },
+    );
+    const unauthorized: string[] = [];
+    page.on("response", (res) => {
+      if (res.status() === 401) unauthorized.push(res.url());
+    });
+    const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/refresh");
+
+    await page.goto("/writings");
+
+    expect((await refreshed).status()).toBe(200);
+    await expect(page.getByRole("img", { name: "取り直しの確認" })).toBeVisible();
+    expect(unauthorized).toEqual([]);
+    expect(await page.evaluate(() => sessionStorage.getItem("accessToken"))).not.toBe(expiring);
   });
 });

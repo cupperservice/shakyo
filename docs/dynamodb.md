@@ -46,9 +46,9 @@
 
 | キー | 内容 |
 | --- | --- |
-| `writings/{userId}/{id}/strokes.json` | 筆跡。画の配列で、1画は `{ color, width, points }`（`points` は `{ x, y, t, p }` の配列）。色と太さを選べるようにする前に保存したものは、1画が点の配列だけ。読むときに黒・中の形に直して返す（ファイルは書き換えない） |
-| `writings/{userId}/{id}/image.png` | 1ページ目の画像（幅 × `pageHeight`）。一覧のサムネイルに使う。ブラウザには kappaas-blob が発行するプリサインド URL（15分）で見せる。画像がないときは `imageUrl` を空にする |
+| `writings/{userId}/{id}/strokes.json` | 筆跡。画の配列で、1画は `{ color, width, points }`（`points` は `{ x, y, t, p }` の配列）。JSON を gzip で縮めて置く（Content-Type `application/gzip`。数 MB の JSON が 1/8 ほどになる）。縮めるようにする前に保存したものは縮めていない JSON（`application/json`）のままで、読むときに先頭の2バイト（gzip は `1f 8b`）で見分ける。色と太さを選べるようにする前に保存したものは、1画が点の配列だけ。読むときに黒・中の形に直して返す（ファイルは書き換えない） |
+| `writings/{userId}/{id}/image.png` | 1ページ目の画像（幅と `pageHeight` の半分。いまは 600×840。半分にする前に保存したものは 1200×1680）。一覧のサムネイルに使う。ブラウザには kappaas-blob が発行するプリサインド URL（15分）で見せる。画像がないときは `imageUrl` を空にする |
 
-編集すると、`strokes.json` と `image.png` を同じキーに上書きする（古い版は残さない）。
+保存と編集では、`strokes.json` と `image.png` を同時に置く。編集すると同じキーに上書きする（古い版は残さない。縮めていなかった筆跡も、ここで縮めた形になる）。
 
 保存は kappaas-blob → DynamoDB、削除は DynamoDB → kappaas-blob の順にする。途中で失敗しても、残るのは一覧に出ないファイルだけになる。

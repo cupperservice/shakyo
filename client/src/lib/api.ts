@@ -43,6 +43,33 @@ async function readError(response: Response): Promise<string> {
   return "エラーが起きました。しばらくしてからやり直してください";
 }
 
+/** アクセストークンの残りがこれより短ければ、API を呼ぶ前に取り直す */
+const REFRESH_MARGIN_MS = 60_000;
+
+/** JWT の exp（ミリ秒）。読めなければ null（署名の検証は backend が行う。ここでは期限を見るだけ） */
+function tokenExpiresAt(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
+    const { exp } = JSON.parse(json) as { exp?: unknown };
+    return typeof exp === "number" ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * アクセストークン（15分）が切れている、または切れかけていれば、先に取り直す。
+ * A4 一枚を書くと 15 分を超えることが多く、そのまま保存すると 401 が返り、数 MB の本文を送り直すことになるため
+ */
+async function refreshIfExpiring(): Promise<void> {
+  const accessToken = tokenManager.getAccessToken();
+  if (!accessToken) return;
+  const expiresAt = tokenExpiresAt(accessToken);
+  if (expiresAt !== null && expiresAt - Date.now() < REFRESH_MARGIN_MS) await tryRefresh();
+}
+
 // 同時に 401 が返っても、更新は1回だけにする
 let refreshPromise: Promise<boolean> | null = null;
 
@@ -80,6 +107,7 @@ function goToLogin(): void {
  * それでもだめならログイン画面へ戻す。
  */
 async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+  if (retry) await refreshIfExpiring();
   const headers = new Headers(init.headers);
   const accessToken = tokenManager.getAccessToken();
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
@@ -169,6 +197,18 @@ export interface WritingInput {
   image: string;
 }
 
+/**
+ * 手書きの本文（筆跡の JSON は数 MB になる）を gzip で縮める。1/5 ほどになり、送る時間が短くなる。
+ * CompressionStream がないブラウザでは縮めずに送る（backend はどちらも受け取る）
+ */
+async function writingBody(input: WritingInput): Promise<{ body: BodyInit; headers: HeadersInit }> {
+  const json = JSON.stringify(input);
+  if (typeof CompressionStream === "undefined") return { body: json, headers: {} };
+  const compressed = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
+  // 401 で送り直すときにも使えるよう、ストリームではなく ArrayBuffer にしておく
+  return { body: await new Response(compressed).arrayBuffer(), headers: { "Content-Encoding": "gzip" } };
+}
+
 export const writingsApi = {
   async list(): Promise<WritingSummary[]> {
     return (await request<{ writings: WritingSummary[] }>("/writings")).writings;
@@ -178,17 +218,14 @@ export const writingsApi = {
   },
   async create(input: WritingInput): Promise<WritingSummary> {
     return (
-      await request<{ writing: WritingSummary }>("/writings", {
-        method: "POST",
-        body: JSON.stringify(input),
-      })
+      await request<{ writing: WritingSummary }>("/writings", { method: "POST", ...(await writingBody(input)) })
     ).writing;
   },
   async update(id: string, input: WritingInput): Promise<WritingSummary> {
     return (
       await request<{ writing: WritingSummary }>(`/writings/${encodeURIComponent(id)}`, {
         method: "PUT",
-        body: JSON.stringify(input),
+        ...(await writingBody(input)),
       })
     ).writing;
   },

@@ -9,6 +9,7 @@ import {
 } from "../config/writing-validation.js";
 import { validateMoveInput } from "../config/group-validation.js";
 import { getGroup } from "../services/group.js";
+import { GzipTooLargeError, gunzip } from "../lib/gzip.js";
 import { authMiddleware, type AuthVariables } from "../middleware/auth.js";
 import {
   createWriting,
@@ -32,20 +33,42 @@ const writingBodyLimit = bodyLimit({
   onError: (c) => c.json({ error: "データが大きすぎます" }, 413),
 });
 
+type ReadResult = { ok: true; value: WritingInput } | { ok: false; error: string; status: 400 | 413 | 415 };
+
+/**
+ * 本文を文字列で読む。client は筆跡（数 MB になる）を gzip で縮めて送る（Content-Encoding: gzip）。
+ * 本文の上限（writingBodyLimit）は縮めた大きさに掛かるので、ほどいた大きさにも同じ上限を掛ける
+ */
+async function readBodyText(c: Context): Promise<{ ok: true; text: string } | Extract<ReadResult, { ok: false }>> {
+  const encoding = (c.req.header("Content-Encoding") ?? "identity").trim().toLowerCase();
+  if (encoding === "identity") return { ok: true, text: await c.req.text() };
+  if (encoding !== "gzip") return { ok: false, error: "この Content-Encoding には対応していません", status: 415 };
+  try {
+    const data = await gunzip(new Uint8Array(await c.req.arrayBuffer()), MAX_WRITING_BODY_BYTES);
+    return { ok: true, text: new TextDecoder().decode(data) };
+  } catch (error) {
+    if (error instanceof GzipTooLargeError) return { ok: false, error: "データが大きすぎます", status: 413 };
+    return { ok: false, error: "リクエストの形式が正しくありません", status: 400 };
+  }
+}
+
 /** リクエストの本文を読み、手書きの入力として確かめる */
-async function readWritingInput(c: Context): Promise<ValidationResult<WritingInput>> {
+async function readWritingInput(c: Context): Promise<ReadResult> {
+  const read = await readBodyText(c);
+  if (!read.ok) return read;
   let body: unknown;
   try {
-    body = await c.req.json();
+    body = JSON.parse(read.text);
   } catch {
-    return { ok: false, error: "リクエストの形式が正しくありません" };
+    return { ok: false, error: "リクエストの形式が正しくありません", status: 400 };
   }
-  return validateWritingInput(body);
+  const result: ValidationResult<WritingInput> = validateWritingInput(body);
+  return result.ok ? result : { ...result, status: 400 };
 }
 
 writings.post("/", writingBodyLimit, async (c) => {
   const result = await readWritingInput(c);
-  if (!result.ok) return c.json({ error: result.error }, 400);
+  if (!result.ok) return c.json({ error: result.error }, result.status);
   const userId = c.get("userId");
   const input = result.value;
   // 書いている間にグループが消されていても、書いたものは失わないよう未分類で保存する
@@ -66,7 +89,7 @@ writings.put("/:id", writingBodyLimit, async (c) => {
   const id = c.req.param("id");
   if (!isValidWritingId(id)) return c.json({ error: "見つかりません" }, 404);
   const result = await readWritingInput(c);
-  if (!result.ok) return c.json({ error: result.error }, 400);
+  if (!result.ok) return c.json({ error: result.error }, result.status);
   const writing = await updateWriting(c.get("userId"), id, result.value);
   if (!writing) return c.json({ error: "見つかりません" }, 404);
   return c.json({ writing });
