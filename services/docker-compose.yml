@@ -3,7 +3,7 @@
 # kappaas-blob を足す前に setup-local-auth.sh を実行していた場合は、./init-blob.sh を 1 回実行する
 services:
   localstack:
-    image: localstack/localstack:latest
+    image: localstack/localstack:2026.12.2@sha256:349da56192e867d06d2abb12738922be402bbd2d547f96e352ea6520bd1a51e3
     container_name: shakyo-localstack
     ports:
       - "4566:4566"
@@ -24,7 +24,7 @@ services:
 
   # kappaas-auth が使う Cognito の代わり
   cognito-local:
-    image: jagregory/cognito-local:latest
+    image: jagregory/cognito-local:5.3.0@sha256:a5ad30d01da5016a38535a717f6e1642d1b37f886a7b17e90b67f6e5ad134831
     container_name: shakyo-cognito-local
     ports:
       - "9229:9229"
@@ -141,6 +141,8 @@ services:
       - WATCHPACK_POLLING=true
       # iPad など別の端末から開くときは Mac の IP にする（services/.env に書く）
       - ALLOWED_DEV_ORIGINS=${ALLOWED_DEV_ORIGINS:-}
+      # 手書きの画像を読む取得元（CSP の img-src）。kappaas-blob が画像の URL に使う S3_PUBLIC_ENDPOINT と同じにする
+      - IMAGE_ORIGINS=${S3_PUBLIC_ENDPOINT:-http://localhost:4566}
     depends_on:
       - backend
     restart: unless-stopped

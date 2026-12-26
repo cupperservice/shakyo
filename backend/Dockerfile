@@ -1,5 +1,5 @@
 # 本番用のイメージ（ローカルの開発は Dockerfile.dev）
-FROM node:24-slim AS base
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
