@@ -9,7 +9,7 @@
     "test:report": "playwright show-report"
   },
   "devDependencies": {
-    "@aws-sdk/client-cognito-identity-provider": "^3.0.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1196.0",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.11"
   }
