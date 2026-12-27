@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { issueToken, useTestKeys } from "./helpers/tokens.js";
+import { sessionCookie } from "./helpers/tokens.js";
 import { validWritingBody } from "./helpers/fixtures.js";
 import { gunzipSync, gzipSync } from "node:zlib";
 
@@ -44,7 +44,7 @@ let tokenB: string;
 
 function request(method: string, path: string, token: string | null, body?: unknown) {
   const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Cookie = token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return app.request(path, {
     method,
@@ -57,7 +57,7 @@ function request(method: string, path: string, token: string | null, body?: unkn
 function requestGzip(method: string, path: string, token: string, body: Uint8Array | string) {
   return app.request(path, {
     method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Content-Encoding": "gzip" },
+    headers: { Cookie: token, "Content-Type": "application/json", "Content-Encoding": "gzip" },
     body: typeof body === "string" ? gzipSync(body) : body,
   });
 }
@@ -81,10 +81,9 @@ async function create(token: string, overrides: Record<string, unknown> = {}) {
   return (await res.json()).writing as { id: string; imageUrl: string };
 }
 
-beforeAll(async () => {
-  await useTestKeys();
-  tokenA = await issueToken({ sub: "user-a" });
-  tokenB = await issueToken({ sub: "user-b" });
+beforeAll(() => {
+  tokenA = sessionCookie("user-a");
+  tokenB = sessionCookie("user-b");
 });
 
 beforeEach(() => {
@@ -184,7 +183,7 @@ describe("POST /writings", () => {
   test("gzip 以外の Content-Encoding は 415", async () => {
     const res = await app.request("/writings", {
       method: "POST",
-      headers: { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json", "Content-Encoding": "br" },
+      headers: { Cookie: tokenA, "Content-Type": "application/json", "Content-Encoding": "br" },
       body: JSON.stringify(validWritingBody()),
     });
     expect(res.status).toBe(415);

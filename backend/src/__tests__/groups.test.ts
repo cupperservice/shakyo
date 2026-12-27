@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { issueToken, useTestKeys } from "./helpers/tokens.js";
+import { sessionCookie } from "./helpers/tokens.js";
 import { validWritingBody } from "./helpers/fixtures.js";
 
 // ---------------------------------------------------------------------------
@@ -43,7 +43,7 @@ let tokenB: string;
 
 function request(method: string, path: string, token: string | null, body?: unknown) {
   const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Cookie = token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return app.request(path, {
     method,
@@ -58,10 +58,9 @@ async function create(token: string, overrides: Record<string, unknown> = {}) {
   return (await res.json()).writing as { id: string; imageUrl: string };
 }
 
-beforeAll(async () => {
-  await useTestKeys();
-  tokenA = await issueToken({ sub: "user-a" });
-  tokenB = await issueToken({ sub: "user-b" });
+beforeAll(() => {
+  tokenA = sessionCookie("user-a");
+  tokenB = sessionCookie("user-b");
 });
 
 beforeEach(() => {

@@ -5,7 +5,9 @@ info:
   description: |
     英文を手書きで書き写し、保存するアプリ shakyo のバックエンド API。
     ブラウザからはクライアント（Next.js）の `/api/*` を通して呼ぶ。
-    ログインは kappaas-auth で行い、アクセストークン（`aud` が `shakyo`、`user` ロールを持つもの）を Bearer で送る。
+    ログインは kappaas-auth で行う。ブラウザにはトークンを渡さず、kappaas-auth のセッション ID を HttpOnly の Cookie に置く。
+    認証の要る API は、この Cookie で利用者を決める（`Authorization` ヘッダーは受け付けない）。
+    書き込みの要求（POST・PUT・PATCH・DELETE）は、クライアントの `/api/*` が `Origin` を確かめ、別のサイトからなら 403 を返す。
     エラーは `{ "error": "<メッセージ>" }` の形で返す。
 
 servers:
@@ -22,7 +24,7 @@ tags:
     description: ヘルスチェック
 
 security:
-  - bearerAuth: []
+  - sessionCookie: []
 
 paths:
   /auth/login:
@@ -30,8 +32,9 @@ paths:
       tags: [auth]
       summary: ログイン
       description: |
-        kappaas-auth に `service: shakyo` を付けてログインし、トークンを返す。
-        shakyo の `user` ロール（Cognito のグループ `shakyo:user`）がない利用者は 403 になる。
+        kappaas-auth に `service: shakyo` を付けてセッションを作らせ、セッション ID を Cookie に置く。トークンは返さない。
+        shakyo の `user` ロール（Cognito のグループ `shakyo:user`）がない利用者は 403 になる（作られたセッションは消す）。
+        すでにセッションの Cookie があれば、前のセッションを消す。
       security: []
       requestBody:
         required: true
@@ -40,43 +43,15 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
       responses:
-        '200':
+        '204':
           description: ログイン成功
-          content:
-            application/json:
+          headers:
+            Set-Cookie:
+              description: |
+                `__Host-shakyo-session=<セッション ID>; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Strict`。
+                `SESSION_COOKIE_SECURE=false`（http のローカル・CI）のときは、名前が `shakyo-session` で Secure が付かない
               schema:
-                $ref: '#/components/schemas/TokenResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-
-  /auth/refresh:
-    post:
-      tags: [auth]
-      summary: アクセストークンの更新
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
-      responses:
-        '200':
-          description: 更新成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenResponse'
+                type: string
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -94,22 +69,33 @@ paths:
     post:
       tags: [auth]
       summary: ログアウト
-      description: リフレッシュトークンを無効にする。アクセストークンはクライアントで捨てる。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshRequest'
+      description: |
+        kappaas-auth のセッションを消し、Cookie を消す。セッションが切れていても、Cookie がなくても 204 を返す。
+        kappaas-auth に届かなかったときも Cookie は消して 204 を返す（セッションは 1 日使われなければ切れる）。
+      security: []
       responses:
         '204':
-          description: ログアウト成功
-        '400':
-          $ref: '#/components/responses/BadRequest'
+          description: ログアウトした
+          headers:
+            Set-Cookie:
+              description: セッションの Cookie を消す（`Max-Age=0`）
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/CrossSite'
+
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: ログインしているかを確かめる
+      description: Cookie は JavaScript から読めないので、画面はこれでログインしているかを決める。
+      responses:
+        '204':
+          description: ログインしている
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -431,11 +417,13 @@ components:
         type: string
         enum: [gzip, identity]
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: kappaas-auth が発行したアクセストークン（`aud` が `shakyo`）
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-shakyo-session
+      description: |
+        `POST /auth/login` が置く、kappaas-auth のセッション ID。backend がこれで kappaas-auth からアクセストークン（`aud` が `shakyo`）を受け取る。
+        http のローカル・CI では名前が `shakyo-session`
 
   responses:
     BadRequest:
@@ -445,7 +433,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Unauthorized:
-      description: 認証されていない（トークンがない・無効、メールアドレスかパスワードが違う）
+      description: 認証されていない（Cookie がない、セッションが切れた、メールアドレスかパスワードが違う）。セッションが切れたときは Cookie を消す
       content:
         application/json:
           schema:
@@ -476,6 +464,13 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     TooManyRequests:
       description: 試行回数が多すぎる（kappaas-auth のレート制限）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CrossSite:
+      description: |
+        別のサイトからの書き込みの要求（`Origin` のホストが違う、または `Sec-Fetch-Site: cross-site`）。クライアントの `/api/*` が返し、backend には届かない
       content:
         application/json:
           schema:
@@ -517,27 +512,6 @@ components:
           type: string
           format: password
           maxLength: 256
-
-    RefreshRequest:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken:
-          type: string
-          description: ログインで受け取ったリフレッシュトークン
-
-    TokenResponse:
-      type: object
-      required: [accessToken, refreshToken, expiresIn]
-      properties:
-        accessToken:
-          type: string
-        refreshToken:
-          type: string
-        expiresIn:
-          type: integer
-          description: アクセストークンの有効期間（秒）
-          examples: [900]
 
     Point:
       type: object

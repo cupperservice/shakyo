@@ -6,7 +6,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import { keyframes } from "@mui/material/styles";
 import ShakyoBrush from "@/components/ShakyoBrush";
-import { tokenManager } from "@/lib/api";
+import { authApi } from "@/lib/api";
 import { INK, INK_SOFT, MINCHO, RULE, SCRIPT, VERMILION, WASHI, WASHI_TEXTURE } from "@/lib/washi";
 
 // トップページは画面の色（ライト・ダーク）に関わらず、和紙と墨の色で見せる
@@ -234,11 +234,15 @@ export default function TopPage() {
   const [showLanding, setShowLanding] = useState(false);
 
   useEffect(() => {
-    if (tokenManager.getAccessToken()) {
-      router.replace("/writings");
-    } else {
-      setShowLanding(true);
-    }
+    let active = true;
+    void authApi.hasSession().then((loggedIn) => {
+      if (!active) return;
+      if (loggedIn) router.replace("/writings");
+      else setShowLanding(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   // ログイン済みの人に一瞬トップページが見えないよう、確かめるまでは和紙の色だけを出す

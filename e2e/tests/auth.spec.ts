@@ -1,13 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { Api, login } from "./fixtures";
+import { Api, CLIENT_URL, SESSION_COOKIE, login } from "./fixtures";
 import { E2E_EMAIL, NO_ROLE_EMAIL, PASSWORD } from "./users";
-
-/** 署名のない、期限（exp）だけを持つ JWT の形の文字列。backend に送れば 401 になる */
-function fakeAccessToken(expiresInSeconds: number): string {
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
-  return `${encode({ alg: "ES256", typ: "at+jwt" })}.${encode({ sub: "e2e", exp })}.invalid`;
-}
 
 test.describe("ログイン", () => {
   test("トップの「ログイン」からログインすると一覧へ移り、ログアウトでトップへ戻る", async ({ page }) => {
@@ -58,34 +51,80 @@ test.describe("ログイン", () => {
     await expect(page).toHaveURL("/login");
   });
 
-  test("アクセストークンが切れかけていれば、API を呼ぶ前に取り直し、401 を受けない", async ({ page }) => {
-    const tokens = await login();
-    const api = new Api(tokens.accessToken);
-    await api.reset();
-    await api.createWriting("取り直しの確認");
+  test("ログインすると、セッション ID を HttpOnly の Cookie に置き、トークンはブラウザのどこにも置かない", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("メールアドレス").fill(E2E_EMAIL);
+    await page.getByLabel("パスワード").fill(PASSWORD);
+    const loginResponse = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/login");
+    await page.getByRole("button", { name: "ログイン" }).click();
+    await expect(page).toHaveURL("/writings");
 
-    // 残り 30 秒のアクセストークン（このまま送ると 401）と、本物のリフレッシュトークンを置く
-    const expiring = fakeAccessToken(30);
-    await page.addInitScript(
-      ({ accessToken, refreshToken }) => {
-        if (!sessionStorage.getItem("accessToken")) {
-          sessionStorage.setItem("accessToken", accessToken);
-          sessionStorage.setItem("refreshToken", refreshToken);
-        }
-      },
-      { accessToken: expiring, refreshToken: tokens.refreshToken },
-    );
-    const unauthorized: string[] = [];
-    page.on("response", (res) => {
-      if (res.status() === 401) unauthorized.push(res.url());
+    // 応答の本文にもトークンを載せない
+    const res = await loginResponse;
+    expect(res.status()).toBe(204);
+    expect(await res.text()).toBe("");
+
+    const cookies = await page.context().cookies();
+    const session = cookies.find((c) => c.name === SESSION_COOKIE);
+    expect(session).toBeDefined();
+    expect(session!.httpOnly).toBe(true);
+    expect(session!.sameSite).toBe("Strict");
+    expect(session!.path).toBe("/");
+
+    // JavaScript からは Cookie もトークンも読めない
+    const stored = await page.evaluate(() => ({
+      cookie: document.cookie,
+      local: Object.keys(localStorage),
+      session: Object.keys(sessionStorage),
+    }));
+    expect(stored.cookie).not.toContain(SESSION_COOKIE);
+    expect(stored.session).toEqual([]);
+    expect(stored.local.filter((key) => /token/i.test(key))).toEqual([]);
+  });
+
+  test("前の版で sessionStorage に置いたトークンが残っていれば消す", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("legacy-checked")) {
+        sessionStorage.setItem("legacy-checked", "1");
+        sessionStorage.setItem("accessToken", "old-access-token");
+        sessionStorage.setItem("refreshToken", "old-refresh-token");
+      }
     });
-    const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/refresh");
+
+    await page.goto("/login");
+
+    await expect
+      .poll(() => page.evaluate(() => [sessionStorage.getItem("accessToken"), sessionStorage.getItem("refreshToken")]))
+      .toEqual([null, null]);
+  });
+
+  test("ログアウトしたら、同じセッション ID では API を使えない", async ({ page }) => {
+    const sessionId = await login();
+    await page.context().addCookies([
+      { name: SESSION_COOKIE, value: sessionId, url: CLIENT_URL, httpOnly: true, sameSite: "Strict" },
+    ]);
+    const api = new Api(sessionId);
+    await api.writings();
+
+    await page.goto("/writings");
+    // 一覧を読み終える前にログアウトすると、読み込みが 401 になってログイン画面へ移るので、読み終えるのを待つ
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "ログアウト" }).click();
+    await expect(page).toHaveURL("/");
+
+    // Cookie は消え、手元に取っておいた ID でも使えない（kappaas-auth のセッションが消えている）
+    expect((await page.context().cookies()).find((c) => c.name === SESSION_COOKIE)).toBeUndefined();
+    await expect(api.writings()).rejects.toThrow(/401/);
+  });
+
+  test("切れた・知らないセッション ID の Cookie なら、ログイン画面へ移し、Cookie を消す", async ({ page }) => {
+    await page.context().addCookies([
+      { name: SESSION_COOKIE, value: "x".repeat(43), url: CLIENT_URL, httpOnly: true, sameSite: "Strict" },
+    ]);
 
     await page.goto("/writings");
 
-    expect((await refreshed).status()).toBe(200);
-    await expect(page.getByRole("img", { name: "取り直しの確認" })).toBeVisible();
-    expect(unauthorized).toEqual([]);
-    expect(await page.evaluate(() => sessionStorage.getItem("accessToken"))).not.toBe(expiring);
+    await expect(page).toHaveURL("/login");
+    expect((await page.context().cookies()).find((c) => c.name === SESSION_COOKIE)).toBeUndefined();
   });
 });

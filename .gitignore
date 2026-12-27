@@ -20,8 +20,9 @@ dist/
 # Debug
 *.log
 
-# LocalStack・cognito-local のデータ
+# LocalStack・cognito-local・Valkey のデータ
 services/localstack/data/
 services/cognito-local/data/
+services/valkey-sessions/data/
 services/.env.auth
 services/kappaas-blob-token

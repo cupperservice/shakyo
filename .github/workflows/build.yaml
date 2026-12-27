@@ -207,6 +207,13 @@ jobs:
     # services/docker-compose.yml と同じ設定。ログインの回数制限は止める
     # kappaas-auth・kappaas-blob は自分たちのイメージ（GHCR）で、いまの版と合わせて確かめたいので latest のまま使う。
     # ほかの人のイメージ（LocalStack・cognito-local）は版とダイジェストで固定する（docker-compose.yml と同じもの。Dependabot はそちらを上げるので、上がったら合わせる）
+    # kappaas-auth のサーバー側のセッションを置く（services/docker-compose.yml の valkey-sessions と同じ）
+    - name: Start Valkey for sessions
+      run: |
+        docker run -d --name valkey-sessions \
+          --network shakyo-e2e \
+          valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+
     - name: Start kappaas-auth
       run: |
         docker run -d --name kappaas-auth \
@@ -223,6 +230,7 @@ jobs:
           -e PORT=8080 \
           -e TRUSTED_PROXY_COUNT=1 \
           -e RATE_LIMIT_DISABLED=true \
+          -e SESSION_VALKEY_URL=redis://valkey-sessions:6379 \
           ghcr.io/${{ github.repository_owner }}/kappaas-auth:latest
 
     # services/docker-compose.yml と同じ設定。backend が送るトークンと、それを検証する公開鍵は init-blob.sh で作る
@@ -262,6 +270,7 @@ jobs:
           -e AWS_SECRET_ACCESS_KEY=test \
           -e KAPPAAS_AUTH_URL=http://kappaas-auth:8080 \
           -e KAPPAAS_ISSUER=http://kappaas-auth.local \
+          -e SESSION_COOKIE_SECURE=false \
           shakyo-backend:ci
         timeout 60 bash -c 'until curl -sf http://localhost:8080/health; do sleep 2; done'
 
