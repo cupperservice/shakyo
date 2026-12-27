@@ -16,43 +16,46 @@ export class KappaasAuthUnavailableError extends Error {
   }
 }
 
-export type TokenResponse = {
+/** POST /v1/sessions の応答 */
+export type SessionResponse = {
+  sessionId: string;
   accessToken: string;
-  refreshToken: string;
   expiresIn: number;
 };
 
-export function isTokenResponse(body: unknown): body is TokenResponse {
+/** POST /v1/sessions/token の応答 */
+export type AccessTokenResponse = {
+  accessToken: string;
+  expiresIn: number;
+};
+
+export function isAccessTokenResponse(body: unknown): body is AccessTokenResponse {
   if (typeof body !== "object" || body === null) return false;
   const b = body as Record<string, unknown>;
-  return (
-    typeof b.accessToken === "string" &&
-    typeof b.refreshToken === "string" &&
-    typeof b.expiresIn === "number"
-  );
+  return typeof b.accessToken === "string" && typeof b.expiresIn === "number";
+}
+
+export function isSessionResponse(body: unknown): body is SessionResponse {
+  return isAccessTokenResponse(body) && typeof (body as Record<string, unknown>).sessionId === "string";
 }
 
 /**
- * kappaas-auth の /v1 以下に POST する。
- * レート制限に使われるため、利用者の IP を X-Forwarded-For の右端に入れる。
+ * kappaas-auth の /v1 以下を呼ぶ。
+ * ログインはレート制限に使われるため、利用者の IP を X-Forwarded-For の右端に入れる。
  */
-export async function postToKappaasAuth(
+export async function callKappaasAuth(
+  method: "POST" | "DELETE",
   path: string,
   body: unknown,
-  options: { clientIp: string; accessToken?: string }
+  options: { clientIp?: string } = {}
 ): Promise<KappaasAuthResponse> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "X-Forwarded-For": options.clientIp,
-  };
-  if (options.accessToken) {
-    headers.Authorization = `Bearer ${options.accessToken}`;
-  }
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (options.clientIp) headers["X-Forwarded-For"] = options.clientIp;
 
   let response: Response;
   try {
     response = await fetch(`${getKappaasAuthUrl()}/v1${path}`, {
-      method: "POST",
+      method,
       headers,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

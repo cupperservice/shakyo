@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, SESSION_COOKIE, login } from "./fixtures";
 
 /** CSP の指令を、名前から値への表にする */
 function directives(csp: string): Map<string, string> {
@@ -79,5 +79,44 @@ test.describe("セキュリティのヘッダー", () => {
     await expect(page.locator("canvas").first()).toBeVisible();
 
     expect(violations).toEqual([]);
+  });
+});
+
+test.describe("CSRF", () => {
+  test("別のサイト（Origin）からの書き込みは、Cookie が付いていても中継せずに 403", async ({ request, api }) => {
+    const cookie = `${SESSION_COOKIE}=${await login()}`;
+
+    const crossOrigin = await request.post("/api/groups", {
+      headers: { Cookie: cookie, Origin: "https://evil.example" },
+      data: { name: "別のサイトから" },
+    });
+    // Origin を付けないブラウザでも、別のサイトからの要求だと分かれば断る
+    const crossSite = await request.delete("/api/groups/any", {
+      headers: { Cookie: cookie, "Sec-Fetch-Site": "cross-site" },
+    });
+
+    expect(crossOrigin.status()).toBe(403);
+    expect(crossSite.status()).toBe(403);
+    expect(await api.groups()).toEqual([]);
+  });
+
+  test("同じサイトからの書き込みは通す", async ({ request, baseURL, api }) => {
+    void api; // 作ったグループを次のテストに残さないよう、先に片付けを済ませる
+    const cookie = `${SESSION_COOKIE}=${await login()}`;
+
+    const res = await request.post("/api/groups", {
+      headers: { Cookie: cookie, Origin: new URL(baseURL!).origin },
+      data: { name: "同じサイトから" },
+    });
+
+    expect(res.status()).toBe(201);
+  });
+
+  test("読み出し（GET）は Origin を確かめない", async ({ request }) => {
+    const res = await request.get("/api/writings", {
+      headers: { Cookie: `${SESSION_COOKIE}=${await login()}`, Origin: "https://evil.example" },
+    });
+
+    expect(res.status()).toBe(200);
   });
 });

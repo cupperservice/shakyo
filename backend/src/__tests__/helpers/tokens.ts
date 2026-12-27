@@ -1,5 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
-import { setKeySetForTesting } from "../../middleware/auth.js";
+import { setKeySetForTesting } from "../../lib/access-token.js";
+import { sessionCookieName } from "../../lib/session-cookie.js";
+import { rememberToken } from "../../lib/token-cache.js";
 
 // kappaas-auth の代わりに、テストの中で作った鍵でアクセストークンを出す
 
@@ -39,4 +42,14 @@ export async function issueToken(options: TokenOptions = {}): Promise<string> {
 
 export async function otherPrivateKey(): Promise<KeyPair["privateKey"]> {
   return (await generateKeyPair("ES256")).privateKey;
+}
+
+/**
+ * ログイン済みのブラウザが送る Cookie ヘッダーを作る。
+ * kappaas-auth を呼ばないよう、セッションの利用者をトークンの表に先に入れておく
+ */
+export function sessionCookie(sub = "user-1"): string {
+  const sessionId = randomBytes(32).toString("base64url");
+  rememberToken(sessionId, sub, 900);
+  return `${sessionCookieName()}=${sessionId}`;
 }

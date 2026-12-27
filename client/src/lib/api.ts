@@ -2,28 +2,21 @@ import type { Ruling, Stroke } from "./handwriting";
 
 const API_BASE = "/api";
 
-// トークンは kakeibon と同じく sessionStorage に置く（タブを閉じると破棄）
-const ACCESS_TOKEN_KEY = "accessToken";
-const REFRESH_TOKEN_KEY = "refreshToken";
+// トークンはブラウザに置かない。ログインすると backend がセッション ID を HttpOnly の Cookie に置き、
+// ブラウザはそれを自動で送る。JavaScript からは Cookie もトークンも読めない（XSS で持ち出されないように）
 
-interface TokenResponse {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
+// 以前は sessionStorage にトークンを置いていた。残っていれば消す
+const LEGACY_TOKEN_KEYS = ["accessToken", "refreshToken"];
+
+function removeLegacyTokens(): void {
+  try {
+    for (const key of LEGACY_TOKEN_KEYS) sessionStorage.removeItem(key);
+  } catch {
+    // ストレージを使えない設定のブラウザでは、残っているものもない
+  }
 }
 
-export const tokenManager = {
-  getAccessToken: (): string | null => sessionStorage.getItem(ACCESS_TOKEN_KEY),
-  getRefreshToken: (): string | null => sessionStorage.getItem(REFRESH_TOKEN_KEY),
-  setTokens: (tokens: TokenResponse): void => {
-    sessionStorage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken);
-    sessionStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken);
-  },
-  clear: (): void => {
-    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
-  },
-};
+if (typeof window !== "undefined") removeLegacyTokens();
 
 /** API がエラーを返した（status は HTTP ステータス） */
 export class ApiError extends Error {
@@ -43,80 +36,21 @@ async function readError(response: Response): Promise<string> {
   return "エラーが起きました。しばらくしてからやり直してください";
 }
 
-/** アクセストークンの残りがこれより短ければ、API を呼ぶ前に取り直す */
-const REFRESH_MARGIN_MS = 60_000;
-
-/** JWT の exp（ミリ秒）。読めなければ null（署名の検証は backend が行う。ここでは期限を見るだけ） */
-function tokenExpiresAt(token: string): number | null {
-  try {
-    const payload = token.split(".")[1];
-    if (!payload) return null;
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
-    const { exp } = JSON.parse(json) as { exp?: unknown };
-    return typeof exp === "number" ? exp * 1000 : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * アクセストークン（15分）が切れている、または切れかけていれば、先に取り直す。
- * A4 一枚を書くと 15 分を超えることが多く、そのまま保存すると 401 が返り、数 MB の本文を送り直すことになるため
- */
-async function refreshIfExpiring(): Promise<void> {
-  const accessToken = tokenManager.getAccessToken();
-  if (!accessToken) return;
-  const expiresAt = tokenExpiresAt(accessToken);
-  if (expiresAt !== null && expiresAt - Date.now() < REFRESH_MARGIN_MS) await tryRefresh();
-}
-
-// 同時に 401 が返っても、更新は1回だけにする
-let refreshPromise: Promise<boolean> | null = null;
-
-/** アクセストークン（15分で切れる）を、リフレッシュトークンで取り直す */
-async function tryRefresh(): Promise<boolean> {
-  if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => {
-    try {
-      const refreshToken = tokenManager.getRefreshToken();
-      if (!refreshToken) return false;
-      const response = await fetch(`${API_BASE}/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (!response.ok) return false;
-      tokenManager.setTokens(await response.json());
-      return true;
-    } catch {
-      return false;
-    } finally {
-      refreshPromise = null;
-    }
-  })();
-  return refreshPromise;
-}
-
 function goToLogin(): void {
-  tokenManager.clear();
   window.location.href = "/login";
 }
 
 /**
- * 認証つきで API を呼ぶ。401 が返ったらトークンを1回だけ取り直してやり直し、
- * それでもだめならログイン画面へ戻す。
+ * 認証つきで API を呼ぶ（Cookie はブラウザが付ける）。アクセストークンの取り直しは backend が行うので、
+ * 401 はセッションが切れたということ。ログイン画面へ戻す
  */
-async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
-  if (retry) await refreshIfExpiring();
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  const accessToken = tokenManager.getAccessToken();
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
 
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
 
   if (response.status === 401) {
-    if (retry && (await tryRefresh())) return request<T>(path, init, false);
     goToLogin();
     throw new ApiError("ログインし直してください", 401);
   }
@@ -137,26 +71,27 @@ export const authApi = {
     if (!response.ok) {
       throw new ApiError(await readError(response), response.status);
     }
-    tokenManager.setTokens(await response.json());
   },
 
-  /** kappaas-auth のリフレッシュトークンを無効にする。失敗しても手元のトークンは捨てる */
+  /** セッションを消す。失敗しても、ログイン画面へ移す側の扱いは変わらない */
   async logout(): Promise<void> {
-    const accessToken = tokenManager.getAccessToken();
-    const refreshToken = tokenManager.getRefreshToken();
-    tokenManager.clear();
-    if (!accessToken || !refreshToken) return;
     try {
-      await fetch(`${API_BASE}/auth/logout`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ refreshToken }),
-      });
+      await fetch(`${API_BASE}/auth/logout`, { method: "POST" });
     } catch {
-      // 手元のトークンはもう捨てたので、ログアウトの扱いは変わらない
+      // backend に届かなければ Cookie は残るが、次に開いたときにログイン済みとして扱われるだけ
+    }
+  },
+
+  /**
+   * ログインしているか。Cookie は JavaScript から読めないので backend に聞く。
+   * 401 のときだけ false にする。障害（503 など）でログイン画面へ移すと、ログインし直しても直らないため
+   */
+  async hasSession(): Promise<boolean> {
+    try {
+      const response = await fetch(`${API_BASE}/auth/session`);
+      return response.status !== 401;
+    } catch {
+      return true;
     }
   },
 };
@@ -205,7 +140,7 @@ async function writingBody(input: WritingInput): Promise<{ body: BodyInit; heade
   const json = JSON.stringify(input);
   if (typeof CompressionStream === "undefined") return { body: json, headers: {} };
   const compressed = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
-  // 401 で送り直すときにも使えるよう、ストリームではなく ArrayBuffer にしておく
+  // ストリームの本文を fetch で送れないブラウザ（Safari）があるため、ArrayBuffer にしておく
   return { body: await new Response(compressed).arrayBuffer(), headers: { "Content-Encoding": "gzip" } };
 }
 

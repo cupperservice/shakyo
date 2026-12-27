@@ -125,7 +125,7 @@ cd services && docker-compose up
 環境変数 `BACKEND_BASE_URL`（デフォルト: `http://localhost:8080`）にプロキシする（kakeibon と同じ）。
 
 ### セキュリティのヘッダー（client）
-- `client/src/proxy.ts` が画面（HTML）に Content-Security-Policy を付ける。スクリプトは要求ごとの nonce（`'strict-dynamic'`）を持つものだけを動かす。トークンを sessionStorage に置いているので、XSS の穴ができてもトークンを盗むスクリプトを動かせないようにするため
+- `client/src/proxy.ts` が画面（HTML）に Content-Security-Policy を付ける。スクリプトは要求ごとの nonce（`'strict-dynamic'`）を持つものだけを動かす。トークンはブラウザに置いていない（HttpOnly の Cookie にセッション ID だけ）が、XSS の穴があれば利用者になりすまして API を呼べてしまうため
   - Next.js は要求の CSP から nonce を読んで自分のスクリプトに付けるので、画面は要求ごとに描く（`app/layout.tsx` の `connection()`）。ビルドのときに作った画面には nonce を付けられない
   - スタイルはインラインを許す（MUI が style 属性と、動きながら足す `<style>` を使うため）
   - 画像は kappaas-blob の署名付き URL（S3）から読むので、取得元を環境変数 `IMAGE_ORIGINS` で渡す（起動した環境の値を読む。ないと画像が止まる）
@@ -137,14 +137,20 @@ cd services && docker-compose up
 - kappaas-auth はインターネットに出ていないため、ブラウザからは呼ばず、backend の `/auth/*` が代わりに呼ぶ（`services/kappaas-auth.ts`）
   - ログインには `service: "shakyo"` を付ける。トークンの `aud` が `shakyo` になる
   - 利用者の IP を `X-Forwarded-For` に入れて送る（kappaas-auth のレート制限に使う）。IP は `lib/client-ip.ts` で決める（`TRUSTED_PROXY_COUNT`）
-- backend の `middleware/auth.ts` がアクセストークンを検証する
+- ブラウザにはトークンを渡さない（BFF）。ログインで kappaas-auth の `/v1/sessions` にセッションを作らせ、セッション ID だけを HttpOnly の Cookie に置く（`lib/session-cookie.ts`）
+  - Cookie は `__Host-shakyo-session`（HttpOnly・Secure・SameSite=Strict・Path=/・30日）。ローカル・CI は http なので、`SESSION_COOKIE_SECURE=false` で `shakyo-session`・Secure なしにする
+  - backend の `middleware/auth.ts` が Cookie を読み、`services/session.ts` がセッション ID から利用者を決める。アクセストークンはメモリに覚え（`lib/token-cache.ts`。期限の1分前まで、1,000件まで）、なければ kappaas-auth の `/v1/sessions/token` で取り直す。同じセッションの取り直しは1回にまとめる
+  - kappaas-auth が 401 ならセッションが切れたので、401 を返して Cookie を消す。kappaas-auth に届かなければ 503（Cookie は消さない）
+  - `Authorization: Bearer` は受け付けない
+  - `/auth/login`（204 と Set-Cookie）・`/auth/logout`（セッションを消して Cookie を消す。切れていても 204）・`/auth/session`（ログインしていれば 204）。`/auth/refresh` はない
+  - CSRF には、SameSite=Strict と、client の中継（`app/api/[...path]/route.ts`）が書き込みの要求（POST・PUT・PATCH・DELETE）の `Origin` のホストを `Host` と比べることで備える。違えば 403
+- backend の `lib/access-token.ts` が、kappaas-auth から受け取ったアクセストークンを検証する
   - 公開鍵は kappaas-auth の `/.well-known/jwks.json` から取る（jose の `createRemoteJWKSet`）
-  - `iss`（`KAPPAAS_ISSUER`）・`aud=shakyo`・`typ=at+jwt`・ES256 を確かめる。だめなら 401
+  - `iss`（`KAPPAAS_ISSUER`）・`aud=shakyo`・`typ=at+jwt`・ES256 を確かめる。kappaas-auth が出したばかりのトークンを検証できないのは設定の誤りなので 503
   - `roles` に `user`（Cognito のグループ `shakyo:user`）がなければ 403。ログインのときにも確かめる
   - `sub` を利用者 ID にする
-- client はアクセストークン（15分）とリフレッシュトークンを sessionStorage に置き、401 なら1回だけ取り直す
-  - API を呼ぶ前に、アクセストークンの `exp` を見て残りが1分を切っていれば先に取り直す（`client/src/lib/api.ts` の `refreshIfExpiring`）。A4 一枚を書くと15分を超えることが多く、401 で数 MB の本文を送り直さないようにするため
-- 環境変数: `KAPPAAS_AUTH_URL`（例: `http://kappaas-auth:8080`。`/v1` は付けない）、`KAPPAAS_ISSUER`
+- client はトークンを扱わない。401 が返ればログイン画面へ移す。ログインしているかは `/api/auth/session` で確かめる（Cookie は JavaScript から読めない）。前の版が sessionStorage に置いたトークンは、開いたときに消す
+- 環境変数: `KAPPAAS_AUTH_URL`（例: `http://kappaas-auth:8080`。`/v1` は付けない）、`KAPPAAS_ISSUER`、`SESSION_COOKIE_SECURE`（http のローカル・CI だけ `false`）
 
 ### 筆跡と画像の保管（kappaas-blob）
 - backend の `services/blob.ts` が kappaas-blob の `/v1/objects`・`/v1/download-urls` を呼ぶ（時間切れ 10 秒）。S3 を直接は使わない
@@ -171,14 +177,15 @@ backend/src/
 ├── index.ts              # 起動（必須の環境変数を確かめてから待ち受ける）
 ├── app.ts                # Hono アプリ、ルート登録、ヘルスチェック、エラー処理
 ├── middleware/
-│   ├── auth.ts           # kappaas-auth のアクセストークンの検証（authMiddleware, verifyAccessToken）
+│   ├── auth.ts           # セッションの Cookie から利用者を決める（authMiddleware）
 │   └── logger.ts         # 構造化JSONロギング（kakeibon と同じ）
 ├── routes/
-│   ├── auth.ts           # /auth/*（login, refresh, logout。kappaas-auth を呼ぶ）
+│   ├── auth.ts           # /auth/*（login, logout, session。kappaas-auth のセッションを使う）
 │   ├── writings.ts       # /writings/*（一覧・保存・1件・編集・グループへの移動・削除）
 │   └── groups.ts         # /groups/*（グループの一覧・作成・名前の変更・削除）
 ├── services/
 │   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）
+│   ├── session.ts        # セッションを作る・利用者を決める（アクセストークンを取り直す）・消す
 │   ├── writing.ts        # 手書きの保存・一覧・取得・編集・グループへの移動・削除（DynamoDB と kappaas-blob）
 │   ├── group.ts          # グループ（1段だけ）。消すときは中の手書きを未分類に戻す
 │   ├── dynamo.ts         # DynamoDB クライアント（kakeibon から必要な関数だけ）
@@ -188,9 +195,12 @@ backend/src/
 │   └── group-validation.ts   # グループの名前・移動先の検証、グループの数の上限
 ├── lib/
 │   ├── env.ts            # 環境変数、サービス名 shakyo、必要なロール user
+│   ├── access-token.ts   # kappaas-auth のアクセストークンの検証（verifyAccessToken）
+│   ├── session-cookie.ts # セッションの Cookie を読む・置く・消す
+│   ├── token-cache.ts    # セッションごとのアクセストークン（の利用者）をメモリに覚える
 │   └── client-ip.ts      # 利用者の IP（kappaas-auth と同じ考え方）
 ├── __tests__/            # Vitest ユニットテスト（DynamoDB・kappaas-blob・kappaas-auth はモック。blob.test.ts は偽の kappaas-blob を立てる）
-│   ├── helpers/tokens.ts # テスト用の鍵とアクセストークン
+│   ├── helpers/tokens.ts # テスト用の鍵とアクセストークン、ログイン済みの Cookie（sessionCookie）
 │   ├── helpers/fixtures.ts
 │   ├── auth-middleware.test.ts
 │   ├── auth-routes.test.ts

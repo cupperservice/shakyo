@@ -47,7 +47,7 @@ client の CSP も `S3_PUBLIC_ENDPOINT` の取得元からだけ画像を読む�
 
 Mac の IP は `ipconfig getifaddr en0` で調べる。
 
-やり直すときは、`docker-compose down` してから `services/.env.auth`・`services/.env.blob`・`services/kappaas-blob-token` と `services/cognito-local/data` を消し、`setup-local-auth.sh` を実行し直す。
+やり直すときは、`docker-compose down` してから `services/.env.auth`・`services/.env.blob`・`services/kappaas-blob-token` と `services/cognito-local/data`・`services/valkey-sessions/data` を消し、`setup-local-auth.sh` を実行し直す。
 
 | サービス | ポート |
 | --- | --- |
@@ -57,6 +57,7 @@ Mac の IP は `ipconfig getifaddr en0` で調べる。
 | kappaas-blob | 8082 |
 | LocalStack | 4566 |
 | cognito-local | 9229 |
+| valkey-sessions（kappaas-auth のログインのセッション） | なし（compose の中だけ） |
 
 ## コマンド
 
@@ -70,7 +71,7 @@ Mac の IP は `ipconfig getifaddr en0` で調べる。
 | `pnpm test` | vitest でユニットテストを流す |
 | `pnpm lint` | eslint で `src/` を調べる |
 
-backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappaas-auth の URL。`/v1` は付けない）と `KAPPAAS_ISSUER`（kappaas-auth のトークンの発行者）が要る。
+backend を単独で動かすときは、環境変数 `KAPPAAS_AUTH_URL`（kappaas-auth の URL。`/v1` は付けない）と `KAPPAAS_ISSUER`（kappaas-auth のトークンの発行者）が要る。http で開くときは `SESSION_COOKIE_SECURE=false` も要る（ないとセッションの Cookie に Secure が付き、ブラウザが送らない）。
 
 ### client（`client/`）
 

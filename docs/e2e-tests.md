@@ -2,7 +2,7 @@
 
 `e2e/tests/` の Playwright テストが、何をどう確かめているかをまとめたもの。テストを足したり変えたりしたときは、このドキュメントも直す。
 
-- 対象: 5ファイル・26件（2026-12-27 時点、すべて成功）
+- 対象: 5ファイル・32件（2026-12-27 時点、すべて成功）
 - ブラウザ: Chromium（デスクトップ、1180×820。iPad の横向きと同じ幅）だけ。指の操作は Chromium の CDP でタッチイベントを送って確かめる（`touch.spec.ts`）。iPad の Safari での動きは確かめていない
 - 確かめ方: 画面を操作して表示を確かめるものが中心。保存した内容（タイトル・罫線・グループ・更新日時）は API を呼んで確かめる
 
@@ -23,12 +23,12 @@
 | 範囲 | 準備 | 後片付け |
 |---|---|---|
 | 全体（`global-setup.ts`） | `services/.env.auth` から cognito-local の User Pool の ID を読み、テスト用の利用者 `e2e@example.com`（shakyo:user に入れる。パスワードは `shakyo-local-password`）を作る。すでにいればそのまま使う。`norole@example.com`（setup-local-auth.sh が作る）がいることを確かめる | なし（利用者は残す） |
-| 各テスト（`fixtures.ts` の `api`・`authedPage`） | `e2e@example.com` で API にログインし、その利用者の手書きとグループをすべて消す。ページには sessionStorage にトークンを置き、localStorage の表示の設定（ライトモード・カード表示・「すべて」）を初めの状態にする。必要な手書き・グループは API で入れる | なし（次のテストの前に消す） |
+| 各テスト（`fixtures.ts` の `api`・`authedPage`） | `e2e@example.com` で API にログインし、その利用者の手書きとグループをすべて消す。ページにはセッションの Cookie（`shakyo-session`。ローカルと CI は http なので `__Host-` を付けない）を置き、localStorage の表示の設定（ライトモード・カード表示・「すべて」）を初めの状態にする。必要な手書き・グループは API で入れる | なし（次のテストの前に消す） |
 
 - テストは `e2e@example.com` だけで行い、開発で使う `user@example.com` の手書きとグループには触れない
 - kappaas-auth のログインの回数制限（15分に20回）は失敗したログインだけを数えるので、各テストでログインしても引っかからない。パスワード違いのテストは1回だけ失敗させる
 
-## auth.spec.ts（ログイン、5件）
+## auth.spec.ts（ログイン、8件）
 
 | テスト | 確かめること |
 |---|---|
@@ -36,7 +36,10 @@
 | ログインしていなければ、一覧・書く画面はログイン画面へ移す | `/writings`・`/write` を開くとログイン画面へ移る |
 | パスワードが違うとエラーを出す | エラーを出し、ログイン画面のまま |
 | shakyo の権限がない利用者は、ログインできずにエラーを出す | `norole@example.com` でログインするとエラーを出し、ログイン画面のまま |
-| アクセストークンが切れかけていれば、API を呼ぶ前に取り直し、401 を受けない | 残り30秒のアクセストークン（署名のない偽物。送れば 401）と本物のリフレッシュトークンを置いて一覧を開くと、先に `/api/auth/refresh` が呼ばれ、一覧が出る。401 の応答が1つもなく、アクセストークンが入れ替わっている |
+| ログインすると、セッション ID を HttpOnly の Cookie に置き、トークンはブラウザのどこにも置かない | ログインの応答は 204 で本文がない。Cookie `shakyo-session` が HttpOnly・SameSite=Strict・Path=/ で置かれる。`document.cookie` に出ず、sessionStorage は空で、localStorage にトークンらしいものがない |
+| 前の版で sessionStorage に置いたトークンが残っていれば消す | `accessToken`・`refreshToken` を sessionStorage に置いてから開くと、消える |
+| ログアウトしたら、同じセッション ID では API を使えない | ログアウトするとトップへ戻り、Cookie が消える。手元に取っておいたセッション ID で API を呼ぶと 401（kappaas-auth のセッションが消えている） |
+| 切れた・知らないセッション ID の Cookie なら、ログイン画面へ移し、Cookie を消す | 知らない ID の Cookie で一覧を開くと、ログイン画面へ移り、Cookie が消える |
 
 ## writing.spec.ts（書く・編集する・削除する、6件）
 
@@ -71,12 +74,16 @@
 | 文章を長押しして持ち上げ、グループの上まで動かして離すと、そのグループに入る | 長押しのあと指を動かしてグループの上で離すと、そのグループに入る。メニューは出ず、一覧のまま |
 | 短くタップすると詳細へ移る | タップで詳細へ移る |
 
-## security.spec.ts（セキュリティのヘッダー、3件）
+## security.spec.ts（セキュリティのヘッダー・CSRF、6件）
 
 | テスト | 確かめること |
 |---|---|
 | 画面に CSP と保護のヘッダーを付け、nonce は要求ごとに変える | トップの応答に `X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Referrer-Policy: same-origin`・`Permissions-Policy` があり、`X-Powered-By` はない。CSP の script-src が nonce と `'strict-dynamic'` で、`'unsafe-inline'` がない。`frame-ancestors`・`object-src` は `'none'`、`base-uri` は `'self'`。HTML のスクリプトにヘッダーと同じ nonce が付いている。2回目の要求では nonce が変わる |
 | API の中継の応答にも保護のヘッダーを付け、CSP は付けない | ログインせずに `/api/writings` を呼ぶと 401 で、`nosniff`・`X-Frame-Options` が付き、CSP はない |
 | CSP の下でも一覧が動き、手書きの画像を表示する | 手書きを1件入れて一覧を開くと、カードの画像が読み込まれる（`IMAGE_ORIGINS` の取得元から）。書く画面の紙も出る。その間に CSP で止められたもの（`securitypolicyviolation`）がない |
+
+| 別のサイト（Origin）からの書き込みは、Cookie が付いていても中継せずに 403 | 正しいセッションの Cookie を付けても、`Origin: https://evil.example` の POST と、`Sec-Fetch-Site: cross-site` の DELETE は 403。グループは作られない |
+| 同じサイトからの書き込みは通す | client と同じ Origin の POST はグループを作る（201） |
+| 読み出し（GET）は Origin を確かめない | 別の Origin を付けた GET でも一覧を返す（200） |
 
 - ローカルの client は開発サーバーなので CSP に `'unsafe-eval'` が入る。そのため、ないことはテストで確かめない（本番のイメージにはない）

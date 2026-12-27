@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-// 画面（HTML）に Content-Security-Policy を付ける。トークンを sessionStorage に置いているので、
-// XSS の穴ができてもスクリプトを動かせないよう、スクリプトは要求ごとの nonce を持つものだけにする。
+// 画面（HTML）に Content-Security-Policy を付ける。トークンはブラウザに置いていない（セッション ID は HttpOnly の Cookie）が、
+// XSS の穴があれば、利用者になりすまして API を呼べてしまう。そこでスクリプトは要求ごとの nonce を持つものだけにする。
 // Next.js は要求の CSP から nonce を読み、自分のスクリプトに付ける（そのため画面は動的に描く。app/layout.tsx）
 //
 // ほかのヘッダー（nosniff など）は API の応答にも付けたいので next.config.ts で付ける

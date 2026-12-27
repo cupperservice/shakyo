@@ -39,6 +39,23 @@ function logRequest(
   process.stdout.write(JSON.stringify(entry) + "\n");
 }
 
+// 書き込みの要求。Cookie で認証するので、別のサイトから送らせないよう送り元を確かめる
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * 別のサイトのページから送られた書き込みの要求なら true（CSRF への備え）。
+ * Cookie は SameSite=Strict なので別のサイトからは付かないが、古いブラウザや設定の誤りに備えて二重に確かめる。
+ * ブラウザは書き込みの要求に Origin を付ける。付いていなければ（curl などブラウザ以外）、Sec-Fetch-Site で判断する
+ */
+function isCrossSiteWrite(request: NextRequest): boolean {
+  if (!STATE_CHANGING_METHODS.has(request.method)) return false;
+  const origin = request.headers.get("origin");
+  if (origin === null) return request.headers.get("sec-fetch-site") === "cross-site";
+  const host = request.headers.get("host");
+  if (!host || !URL.canParse(origin)) return true;
+  return new URL(origin).host !== host;
+}
+
 async function handler(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
@@ -46,6 +63,11 @@ async function handler(
   const start = Date.now();
   const { path } = await params;
   const joinedPath = path.join("/");
+
+  if (isCrossSiteWrite(request)) {
+    logRequest(request.method, joinedPath, 403, Date.now() - start, request);
+    return NextResponse.json({ error: "別のサイトからの要求は受け付けません" }, { status: 403 });
+  }
   const backendUrl = `${BACKEND_BASE_URL}/${joinedPath}${request.nextUrl.search}`;
 
   const headers = new Headers();
@@ -94,11 +116,15 @@ async function handler(
 
   const responseHeaders = new Headers();
   upstream.headers.forEach((value, key) => {
-    // Node.jsのHTTPパーサーと競合するヘッダーは除外
-    if (!["transfer-encoding", "connection"].includes(key.toLowerCase())) {
+    // Node.jsのHTTPパーサーと競合するヘッダーは除外。Set-Cookie は複数あると set で上書きされるので、下で足す
+    if (!["transfer-encoding", "connection", "set-cookie"].includes(key.toLowerCase())) {
       responseHeaders.set(key, value);
     }
   });
+  // ログイン・ログアウトでセッションの Cookie を置く・消す
+  for (const cookie of upstream.headers.getSetCookie()) {
+    responseHeaders.append("set-cookie", cookie);
+  }
 
   return new NextResponse(upstream.body, {
     status: upstream.status,

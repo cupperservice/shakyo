@@ -2,15 +2,14 @@ import { test as base, expect, type Page } from "@playwright/test";
 import { E2E_EMAIL, PASSWORD } from "./users";
 
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8080";
+export const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+
+/** セッションの Cookie の名前。ローカルと CI は http なので、backend は SESSION_COOKIE_SECURE=false で __Host- を付けない */
+export const SESSION_COOKIE = "shakyo-session";
 
 // 1x1 の PNG（API で手書きを入れるときの画像）
 const PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-
-export interface Tokens {
-  accessToken: string;
-  refreshToken: string;
-}
 
 export interface WritingSummary {
   id: string;
@@ -26,26 +25,29 @@ export interface Group {
   name: string;
 }
 
-/** backend の /auth/login でトークンを取る */
-export async function login(email = E2E_EMAIL, password = PASSWORD): Promise<Tokens> {
+/** backend の /auth/login でログインし、Cookie に置かれたセッション ID を返す */
+export async function login(email = E2E_EMAIL, password = PASSWORD): Promise<string> {
   const res = await fetch(`${BACKEND_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) throw new Error(`ログインできませんでした: ${res.status} ${await res.text()}`);
-  return (await res.json()) as Tokens;
+  const prefix = `${SESSION_COOKIE}=`;
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith(prefix));
+  if (!cookie) throw new Error("セッションの Cookie が置かれませんでした");
+  return cookie.slice(prefix.length).split(";")[0]!;
 }
 
 /** テスト用の利用者として backend の API を呼ぶ */
 export class Api {
-  constructor(private readonly token: string) {}
+  constructor(private readonly sessionId: string) {}
 
   async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${BACKEND_URL}${path}`, {
       method,
       headers: {
-        Authorization: `Bearer ${this.token}`,
+        Cookie: `${SESSION_COOKIE}=${this.sessionId}`,
         ...(body !== undefined && { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -99,28 +101,27 @@ export class Api {
 }
 
 /**
- * ログインした状態のページを用意する。トークンは sessionStorage に置く（client と同じ）。
+ * ログインした状態のページを用意する。セッションの Cookie を置く（ブラウザでログインしたときと同じ属性）。
  * 各テストの前に、テスト用の利用者の手書きとグループを消し、一覧の表示の設定を初めの状態にする
  */
 export const test = base.extend<{ api: Api; authedPage: Page }>({
   api: async ({}, use) => {
-    const tokens = await login();
-    const api = new Api(tokens.accessToken);
+    const api = new Api(await login());
     await api.reset();
     await use(api);
   },
   authedPage: async ({ page, api }, use) => {
     void api; // api の準備（データの片付け）を先に済ませる
-    const tokens = await login();
-    await page.addInitScript((t) => {
-      if (!sessionStorage.getItem("accessToken")) {
-        sessionStorage.setItem("accessToken", t.accessToken);
-        sessionStorage.setItem("refreshToken", t.refreshToken);
+    await page.context().addCookies([
+      { name: SESSION_COOKIE, value: await login(), url: CLIENT_URL, httpOnly: true, sameSite: "Strict" },
+    ]);
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("colorMode")) {
         localStorage.setItem("colorMode", "light");
         localStorage.setItem("writingListView", "card");
         localStorage.setItem("writingListGroup", "all");
       }
-    }, tokens);
+    });
     await use(page);
   },
 });
