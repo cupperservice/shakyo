@@ -167,8 +167,8 @@ importers:
   .:
     devDependencies:
       '@aws-sdk/client-cognito-identity-provider':
-        specifier: ^3.1196.0
-        version: 3.1196.0
+        specifier: ^3.1197.0
+        version: 3.1197.0
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.66.1
@@ -178,8 +178,8 @@ importers:
 
 packages:
 
-  '@aws-sdk/client-cognito-identity-provider@3.1196.0':
-    resolution: {integrity: sha512-CgYmDcTqfwajW9dxYb2gl6VhTtIpyLF9+3+d5f7MqYCbvRySqGvl38YB5l6czNua4K/HoXJRXhfEdGYnxEfhVw==}
+  '@aws-sdk/client-cognito-identity-provider@3.1197.0':
+    resolution: {integrity: sha512-YPewPzKO4UTXpnu90bPeMdndsUTESblShAXLrxEtx8+6OfFSaX753PA6uZJZPVRR4MsDR7xTWX8ezboYTIIg4g==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.982.2':
@@ -295,7 +295,7 @@ packages:
 
 snapshots:
 
-  '@aws-sdk/client-cognito-identity-provider@3.1196.0':
+  '@aws-sdk/client-cognito-identity-provider@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
