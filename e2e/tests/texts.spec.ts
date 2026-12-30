@@ -154,6 +154,80 @@ test.describe("お試し", () => {
   });
 });
 
+test.describe("お試しの計測", () => {
+  /** 画面が送った計測と、その応答・Cookie の有無 */
+  function collect(page: Page) {
+    const sent: { body: Record<string, unknown>; status: number; cookie: boolean }[] = [];
+    page.on("response", async (r) => {
+      if (new URL(r.url()).pathname !== "/api/events") return;
+      const headers = await r.request().allHeaders();
+      sent.push({ body: r.request().postDataJSON(), status: r.status(), cookie: "cookie" in headers });
+    });
+    return sent;
+  }
+
+  test("開いた・書き始めた・書き終えたを1回ずつ送る。ログインしていても Cookie は付けない", async ({
+    authedPage: page,
+  }) => {
+    const sent = collect(page);
+    await page.goto(`/texts/${SLUG}`);
+    await drawStroke(page);
+    await drawStroke(page, 100);
+    await finish(page).click();
+    await expect.poll(() => sent.length).toBe(3);
+    const common = { text: SLUG, returning: false };
+    // 応答の届く順は決まらないので、並びは比べない
+    expect(sent.map((s) => s.body)).toEqual(
+      expect.arrayContaining([
+        { event: "text_open", ...common },
+        { event: "first_stroke", tool: "mouse", ...common },
+        { event: "finish", tool: "mouse", ...common },
+      ])
+    );
+    expect(sent.every((s) => s.status === 204 && !s.cookie)).toBe(true);
+
+    // 書き終えたものを見返しただけでは送らない
+    await page.reload();
+    await expect(page.getByTestId("finished-seal")).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(sent).toHaveLength(3);
+  });
+
+  test("前の日までに書いたものがあれば、また来た人として送る", async ({ page }) => {
+    await page.goto("/texts/to-be");
+    await drawStroke(page);
+    await page.evaluate(() => {
+      const work = JSON.parse(localStorage.getItem("textWork:to-be")!);
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      localStorage.setItem("textWork:to-be", JSON.stringify({ ...work, updatedAt: yesterday }));
+    });
+    const sent = collect(page);
+    await page.goto(`/texts/${SLUG}`);
+    // 前の画面で送ったものの応答が遅れて届くことがあるので、このお手本の分だけを見る
+    await expect.poll(() => sent.map((s) => s.body).filter((b) => b.text === SLUG)).toEqual([{ event: "text_open", text: SLUG, returning: true }]);
+  });
+
+  test("計測を送れなくても、書き終えられる", async ({ page }) => {
+    await page.route("**/api/events", (route) => route.abort());
+    await page.goto(`/texts/${SLUG}`);
+    await drawStroke(page);
+    await finish(page).click();
+    await expect(page.getByTestId("finished-seal")).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: /./ })).toHaveCount(0);
+  });
+
+  test("一覧のお手本は、すべて backend が計測を受け取れる", async ({ page, request }) => {
+    await page.goto("/texts");
+    const links = page.locator("main a[href^='/texts/']");
+    await expect(links).toHaveCount(10);
+    for (const href of await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")!))) {
+      const text = href.replace("/texts/", "");
+      const res = await request.post("/api/events", { data: { event: "text_open", text, returning: false } });
+      expect(res.status(), text).toBe(204);
+    }
+  });
+});
+
 test.describe("お試し（スマートフォン）", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } });
 

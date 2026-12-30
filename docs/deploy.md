@@ -53,6 +53,17 @@ kappaas-apps の `services/shakyo/overlays/<env>/` で環境ごとに入れる�
 - `total_ms` から各処理の合計を引いた残りは、認証（トークンの検証）など
 - 利用者の ID と手書きの ID は出さない（パスの ID は `:id` にする）
 
+## お試しの計測を数える
+
+お試しの画面（`/texts/[slug]`）の計測は、backend が `message` を `trial event` にした1行のログに出す（中身は [spec.md](spec.md) の「計測」）。出来事ごとの数は次で分かる。
+
+```bash
+kubectl -n shakyo logs -l app=shakyo-backend -c backend --tail=-1 \
+  | jq -R 'fromjson? | select(.message == "trial event") | .trial.event' | sort | uniq -c
+```
+
+- **ログを集めて残す仕組みはクラスタにない**ので、数えられるのは今ある Pod のログに残っている分だけ。Pod が入れ替わる（イメージの更新・再起動）と、それまでの分は消える。続けて見るなら、更新の前に数えて控えておく
+
 ## イメージを更新する
 
 1. main にマージすると、CI が `ghcr.io/cupperservice/shakyo-backend`・`shakyo-client` を push する（タグは `backend/`・`client/` のツリーハッシュ。`git rev-parse HEAD:backend` で分かる）

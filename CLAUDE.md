@@ -182,6 +182,7 @@ backend/src/
 ├── routes/
 │   ├── auth.ts           # /auth/*（login, logout, session。kappaas-auth のセッションを使う）
 │   ├── writings.ts       # /writings/*（一覧・保存・1件・編集・グループへの移動・削除）
+│   ├── events.ts         # /events（お試しの計測。ログインなしで受け取り、1行のログに出す）
 │   └── groups.ts         # /groups/*（グループの一覧・作成・名前の変更・削除）
 ├── services/
 │   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）
@@ -192,12 +193,14 @@ backend/src/
 │   └── blob.ts           # kappaas-blob の /v1 を呼ぶ（筆跡と画像の保存・取得・削除、画像の URL）
 ├── config/
 │   ├── writing-validation.ts # 手書きの入力検証（上限、PNG の確認、ID の形）
+│   ├── event-validation.ts   # 計測で受け取る出来事・お手本の slug（client の lib/texts.ts と同じにする）
 │   └── group-validation.ts   # グループの名前・移動先の検証、グループの数の上限
 ├── lib/
 │   ├── env.ts            # 環境変数、サービス名 shakyo、必要なロール user
 │   ├── access-token.ts   # kappaas-auth のアクセストークンの検証（verifyAccessToken）
 │   ├── session-cookie.ts # セッションの Cookie を読む・置く・消す
 │   ├── token-cache.ts    # セッションごとのアクセストークン（の利用者）をメモリに覚える
+│   ├── rate-limit.ts     # 鍵（IP）ごとの回数の制限（メモリの中だけ）
 │   └── client-ip.ts      # 利用者の IP（kappaas-auth と同じ考え方）
 ├── __tests__/            # Vitest ユニットテスト（DynamoDB・kappaas-blob・kappaas-auth はモック。blob.test.ts は偽の kappaas-blob を立てる）
 │   ├── helpers/tokens.ts # テスト用の鍵とアクセストークン、ログイン済みの Cookie（sessionCookie）
@@ -206,6 +209,7 @@ backend/src/
 │   ├── auth-routes.test.ts
 │   ├── writing-validation.test.ts
 │   ├── writings.test.ts
+│   ├── events.test.ts
 │   └── groups.test.ts
 └── types/index.ts        # 共通型定義（Point, Stroke, WritingItem など）
 ```
@@ -250,6 +254,7 @@ client/src/
     ├── stroke-history.ts       # 筆跡と、元に戻すための履歴（WritingEditor と TextWriter で使う）
     ├── texts.ts                # お手本の英文・訳、今日のお手本
     ├── text-works.ts           # お手本を写したものを localStorage に残す
+    ├── trial-events.ts         # お試しの計測を送る（同じ画面では1回ずつ）
     ├── trace-font.ts           # なぞる字のフォント（Andika）を要るときに読む
     ├── ruling-settings.ts      # 最後に選んだ罫線を localStorage に残す（新規作成の最初の罫線）
     ├── washi.ts                # 和紙と墨のスタイルの色・字体・和紙のざらつき
