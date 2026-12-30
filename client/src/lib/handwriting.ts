@@ -172,16 +172,23 @@ const RULING_LINES: Record<Ruling, { at: number[]; dashed: number[] }> = {
   plain: { at: [], dashed: [] },
 };
 
-/** 罫線を引く */
-function drawRuling(ctx: CanvasRenderingContext2D, width: number, height: number, ruling: Ruling): void {
+/** 罫線を引く。scale は段の高さの倍率 */
+function drawRuling(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  ruling: Ruling,
+  scale: number
+): void {
+  const rowHeight = GUIDE_ROW_HEIGHT * scale;
   const { at, dashed } = RULING_LINES[ruling];
   if (at.length === 0) return;
   ctx.save();
   ctx.lineWidth = 1;
   ctx.strokeStyle = GUIDE_COLOR;
-  for (let top = 0; top + GUIDE_ROW_HEIGHT <= height; top += GUIDE_ROW_HEIGHT) {
+  for (let top = 0; top + rowHeight <= height; top += rowHeight) {
     at.forEach((ratio, i) => {
-      const y = top + GUIDE_ROW_HEIGHT * ratio;
+      const y = top + rowHeight * ratio;
       ctx.setLineDash(dashed.includes(i) ? [6, 6] : []);
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -189,6 +196,48 @@ function drawRuling(ctx: CanvasRenderingContext2D, width: number, height: number
       ctx.stroke();
     });
   }
+  ctx.restore();
+}
+
+/** なぞるために敷くお手本の字体（trace-font.ts で shakyo から配る） */
+export const TRACE_FONT = "Andika";
+const TRACE_COLOR = "rgba(43, 38, 33, 0.2)";
+/** お手本を敷くときの左右の余白 */
+const TRACE_MARGIN = 60;
+/** 小文字の高さ（段の高さに対する割合）。4線の2本目と3本目の間 */
+const TRACE_X_HEIGHT = 0.2;
+
+/** 幅に収まるよう、単語の切れ目で折り返す */
+function wrapWords(ctx: CanvasRenderingContext2D, line: string, maxWidth: number): string[] {
+  const rows: string[] = [];
+  let row = "";
+  for (const word of line.split(" ")) {
+    const next = row ? `${row} ${word}` : word;
+    if (row && ctx.measureText(next).width > maxWidth) {
+      rows.push(row);
+      row = word;
+    } else {
+      row = next;
+    }
+  }
+  rows.push(row);
+  return rows;
+}
+
+/** なぞれるように、お手本を罫線に合わせて薄く敷く。lines は改行で区切る */
+function drawTrace(ctx: CanvasRenderingContext2D, width: number, ruling: Ruling, scale: number, lines: string): void {
+  const rowHeight = GUIDE_ROW_HEIGHT * scale;
+  const baseline = ruling === "lined" ? RULING_LINES.lined.at[0]! : 0.6;
+  ctx.save();
+  ctx.fillStyle = TRACE_COLOR;
+  // 小文字の高さが罫線に合うよう、字の大きさを決める
+  ctx.font = `100px "${TRACE_FONT}"`;
+  const xHeight = ctx.measureText("x").actualBoundingBoxAscent;
+  ctx.font = `${(100 * rowHeight * TRACE_X_HEIGHT) / xHeight}px "${TRACE_FONT}"`;
+  lines
+    .split("\n")
+    .flatMap((line) => wrapWords(ctx, line, width - TRACE_MARGIN * 2))
+    .forEach((row, i) => ctx.fillText(row, TRACE_MARGIN, rowHeight * (i + baseline)));
   ctx.restore();
 }
 
@@ -268,13 +317,15 @@ export function renderPage(
   pageIndex: number,
   width: number,
   pageHeight: number,
-  options: { ruling: Ruling }
+  options: { ruling: Ruling; rulingScale?: number; trace?: string }
 ): void {
   ctx.save();
   ctx.fillStyle = PAPER_COLOR;
   ctx.fillRect(0, 0, width, pageHeight);
   ctx.restore();
-  drawRuling(ctx, width, pageHeight, options.ruling);
+  const { ruling, rulingScale = 1, trace } = options;
+  drawRuling(ctx, width, pageHeight, ruling, rulingScale);
+  if (trace && pageIndex === 0) drawTrace(ctx, width, ruling, rulingScale, trace);
 
   const top = pageIndex * pageHeight;
   ctx.save();
