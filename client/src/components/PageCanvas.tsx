@@ -14,6 +14,8 @@ interface Props {
   interactive?: boolean;
   /** 書けるページでのカーソル（消しゴムのときは変える） */
   cursor?: string;
+  /** 指でも書くなら true（指でスクロールさせない） */
+  fingerDrawing?: boolean;
   onPointerDown?: PointerEventHandler<HTMLCanvasElement>;
   onPointerMove?: PointerEventHandler<HTMLCanvasElement>;
   onPointerUp?: PointerEventHandler<HTMLCanvasElement>;
@@ -37,6 +39,7 @@ export default function PageCanvas({
   ruling,
   interactive = false,
   cursor = "crosshair",
+  fingerDrawing = false,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -103,13 +106,22 @@ export default function PageCanvas({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          // 画面に触れる前から位置が分かるペンでは、近づいた時点でスクロールを止めておく
+          // （touch-action は触れた瞬間の値が使われる。離れたら sx の値に戻す）
+          onPointerEnter={(e) => {
+            if (interactive && e.pointerType === "pen") e.currentTarget.style.touchAction = "none";
+          }}
+          onPointerLeave={(e) => {
+            e.currentTarget.style.touchAction = "";
+          }}
           aria-label={`${pageIndex + 1}ページ目`}
           sx={{
             display: "block",
             width: "100%",
             height: "100%",
-            // 指は縦のスクロールに使う。ペンでスクロールしないようにするのは HandwritingCanvas の役目
-            touchAction: interactive ? "pan-y" : "auto",
+            // 指で書かないときは、指を縦のスクロールに使う。触れるまで位置の分からないペンで
+            // スクロールしないようにするのは HandwritingCanvas の役目
+            touchAction: !interactive ? "auto" : fingerDrawing ? "none" : "pan-y",
             userSelect: "none",
             WebkitUserSelect: "none",
             WebkitTouchCallout: "none",

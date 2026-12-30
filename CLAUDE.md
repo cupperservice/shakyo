@@ -223,8 +223,8 @@ client/src/
 │   ├── health/                 # ヘルスチェック
 │   └── readyz/                 # レディネスチェック（backend の /health を見る）
 ├── components/
-│   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き・消し、指はスクロール）
-│   ├── PenToolbar.tsx          # ペンと消しゴムの切り替え、色（6色とカラーピッカー）、太さ（細・中・太）
+│   ├── HandwritingCanvas.tsx   # 手書きの紙（ページを縦に並べ、書くと自動で増やす。ペン・マウスで書き・消し、指はスクロールか、「指で書く」を入れていれば書く）
+│   ├── PenToolbar.tsx          # ペンと消しゴム・「指で書く」の切り替え、色（6色とカラーピッカー）、太さ（細・中・太）
 │   ├── RulingIcon.tsx          # 罫線の模様を紙の形で描いたアイコン
 │   ├── RulingPicker.tsx        # 罫線のアイコンを押すと模様の一覧を出して選ぶ
 │   ├── WritingEditor.tsx       # タイトルと手書きを入れる画面の本体（新規作成と詳細で使う）
@@ -240,6 +240,7 @@ client/src/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi, groupsApi）
     ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、筆圧で太さが変わる線の描画（均した筆圧・曲線で補う）、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
+    ├── finger-setting.ts      # 「指で書く」の切り替えを localStorage に残す（ペンで書いたら自動で切る）
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作と、引きずって移す操作を付ける
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）とツリーで選んだものを localStorage に残す

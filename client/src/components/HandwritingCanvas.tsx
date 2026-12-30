@@ -26,9 +26,13 @@ interface Props {
   pen: PenStyle;
   /** 紙の罫線 */
   ruling: Ruling;
+  /** 指でも書くか。書かなければ指はスクロール */
+  fingerDrawing: boolean;
+  /** 端末がペンと見分けるもので触れたとき */
+  onPenUsed: () => void;
 }
 
-// マウスは筆圧が取れないので、真ん中の値にそろえる
+// マウスと指は筆圧が取れないので、真ん中の値にそろえる
 const DEFAULT_PRESSURE = 0.5;
 // iPad のペンは1秒に数百点を送ってくる。これより近い点は捨てて、データを小さくする
 const MIN_POINT_DISTANCE = 1.5;
@@ -68,13 +72,24 @@ type PointerLike = {
 
 /**
  * 英文を手書きする縦に長い紙。ページを縦に並べ、最後のページに書くと次のページが増える。
- * Apple Pencil とマウスで書き（消しゴムも同じ）、指はスクロールに使う。
+ * ペンとマウスで書き（消しゴムも同じ）、指は fingerDrawing なら書き、そうでなければスクロールに使う。
+ * 電池も通信もないタッチペンは、ブラウザからは指と見分けられないので指と同じに扱う。
  * 筆跡は親が持つ strokes が正で、変えたら onChange で親に渡す。
  */
-export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling }: Props) {
+export default function HandwritingCanvas({
+  strokes,
+  onChange,
+  mode,
+  pen,
+  ruling,
+  fingerDrawing,
+  onPenUsed,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentStrokeRef = useRef<Stroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
+  // 書いている最中の道具（"pen"・"touch"・"mouse"）
+  const activeTypeRef = useRef<string | null>(null);
   const startTimeRef = useRef<number | null>(null);
   // 消しゴムでなぞっている最中の、消した残りの画（ペンを上げたら親に渡す）
   const [erasing, setErasing] = useState<Stroke[] | null>(null);
@@ -84,13 +99,15 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
     if (strokes.length === 0) startTimeRef.current = null;
   }, [strokes]);
 
-  // Safari は Apple Pencil の操作でもスクロールしようとする。
-  // touch-action ではペンと指を分けられないため、ペンのときだけタッチの既定の動きを止める
+  // ブラウザはペンの操作でもスクロールしようとする。
+  // touch-action ではペンと指を分けられないため、ペンのときだけタッチの既定の動きを止める。
+  // Safari は touchType で、ほかのブラウザは先に届く pointerdown の種類で見分ける
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const preventStylusScroll = (event: TouchEvent) => {
-      if (hasStylus(event)) event.preventDefault();
+      if (!event.cancelable) return;
+      if (hasStylus(event) || activeTypeRef.current === "pen") event.preventDefault();
     };
     const options = { passive: false } as const;
     container.addEventListener("touchstart", preventStylusScroll, options);
@@ -144,13 +161,20 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
   }
 
   function handlePointerDown(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
-    if (activePointerRef.current !== null) return;
-    // 指はスクロールに使う
-    if (e.pointerType === "touch") return;
+    if (activePointerRef.current !== null) {
+      // 手のひらが先に触れて線になりかけているときは、それを捨ててペンで書く。ほかの2本目は無視する
+      if (e.pointerType !== "pen" || activeTypeRef.current !== "touch") return;
+      currentStrokeRef.current = null;
+      erasingRef.current = null;
+      setErasing(null);
+    }
+    if (e.pointerType === "touch" && !fingerDrawing) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
 
     e.currentTarget.setPointerCapture(e.pointerId);
     activePointerRef.current = e.pointerId;
+    activeTypeRef.current = e.pointerType;
+    if (e.pointerType === "pen") onPenUsed();
 
     if (mode === "eraser") {
       erasingRef.current = strokes;
@@ -191,6 +215,8 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
   function handlePointerUp(e: PointerEvent<HTMLCanvasElement>) {
     if (e.pointerId !== activePointerRef.current) return;
     activePointerRef.current = null;
+    const isPen = activeTypeRef.current === "pen";
+    activeTypeRef.current = null;
 
     const erased = erasingRef.current;
     if (erased) {
@@ -203,7 +229,12 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
 
     const stroke = currentStrokeRef.current;
     currentStrokeRef.current = null;
-    if (stroke && stroke.points.length > 0) onChange([...strokes, stroke]);
+    if (!stroke || stroke.points.length === 0) return;
+    // 筆圧が取れず、ずっと 0 を返すペンは、マウスと同じ太さにする
+    if (isPen && stroke.points.every((point) => point.p === 0)) {
+      for (const point of stroke.points) point.p = DEFAULT_PRESSURE;
+    }
+    onChange([...strokes, stroke]);
   }
 
   const shown = erasing ?? strokes;
@@ -220,6 +251,7 @@ export default function HandwritingCanvas({ strokes, onChange, mode, pen, ruling
           pageHeight={PAGE_HEIGHT}
           ruling={ruling}
           interactive
+          fingerDrawing={fingerDrawing}
           cursor={mode === "eraser" ? "cell" : "crosshair"}
           onPointerDown={(e) => handlePointerDown(pageIndex, e)}
           onPointerMove={(e) => handlePointerMove(pageIndex, e)}
