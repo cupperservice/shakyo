@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -31,6 +31,7 @@ import { useStrokeHistory } from "@/lib/stroke-history";
 import { loadTextWork, saveTextWork } from "@/lib/text-works";
 import { nextText, type CopyText } from "@/lib/texts";
 import { useTraceFont } from "@/lib/trace-font";
+import { createTrialReporter, toEventTool, type EventTool, type TrialReporter } from "@/lib/trial-events";
 
 // 画面の短い辺がこれより短ければ、罫線の間隔と線の太さを広げる（指でも書けるように）
 const SMALL_SCREEN_PX = 600;
@@ -57,6 +58,8 @@ export default function TextWriter({ text }: { text: CopyText }) {
   const [mode, setMode] = useState<ToolMode>("pen");
   const [pen, setPen] = usePenStyle();
   const finger = useFingerDrawing(true);
+  const reportRef = useRef<TrialReporter | null>(null);
+  const toolRef = useRef<EventTool | undefined>(undefined);
   const traceReady = useTraceFont(tracing);
 
   // 端末に残したものと画面の大きさは、サーバーでは分からないので画面に出てから読む。
@@ -68,10 +71,18 @@ export default function TextWriter({ text }: { text: CopyText }) {
     setFinished(work?.finished ?? false);
     if (Math.min(window.screen.width, window.screen.height) < SMALL_SCREEN_PX) setScale(SMALL_SCREEN_SCALE);
     setLoaded(true);
+    // 開発では effect が2回動くので、2つ作らないようにする。書き終えたものを見返しただけなら数えない
+    reportRef.current ??= createTrialReporter(text.slug);
+    if (!work?.finished) reportRef.current("text_open");
   }, []);
 
   function save(next: { strokes?: Stroke[]; ruling?: Ruling; finished?: boolean }) {
     setSaveFailed(!saveTextWork(text.slug, { strokes, ruling, finished, ...next }));
+  }
+
+  function handleStroke(pointerType: string) {
+    toolRef.current = toEventTool(pointerType);
+    reportRef.current?.("first_stroke", toolRef.current);
   }
 
   function changeStrokes(next: Stroke[]) {
@@ -88,6 +99,7 @@ export default function TextWriter({ text }: { text: CopyText }) {
   function finish() {
     setFinished(true);
     save({ finished: true });
+    reportRef.current?.("finish", toolRef.current);
   }
 
   function startOver() {
@@ -95,6 +107,7 @@ export default function TextWriter({ text }: { text: CopyText }) {
     reset(NO_STROKES);
     setFinished(false);
     save({ strokes: NO_STROKES, finished: false });
+    reportRef.current?.("text_open");
   }
 
   return (
@@ -179,6 +192,7 @@ export default function TextWriter({ text }: { text: CopyText }) {
                 ruling={ruling}
                 fingerDrawing={finger.enabled && !finished}
                 onPenUsed={finger.onPenUsed}
+                onStroke={handleStroke}
                 maxPages={1}
                 rulingScale={scale}
                 trace={traceReady && !finished ? text.lines.join("\n") : undefined}

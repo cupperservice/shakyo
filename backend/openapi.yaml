@@ -20,6 +20,8 @@ tags:
     description: 手書き
   - name: groups
     description: 手書きのグループ（1段だけ。グループの中にグループは作らない）
+  - name: events
+    description: お試しの計測
   - name: health
     description: ヘルスチェック
 
@@ -374,6 +376,30 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /events:
+    post:
+      tags: [events]
+      summary: お試しの計測を送る
+      description: |
+        お手本を書く画面で起きたことを、Prometheus のカウンターで数える（`/metrics` は別のポートに出し、この API には含めない）。ログインは要らない。
+        決めた項目と値だけを受け取る。本文は 1 KB まで、1つの IP から1分に 120 回まで（Pod ごとに数える）。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrialEvent'
+      responses:
+        '204':
+          description: 受け取った
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /health:
     get:
       tags: [health]
@@ -457,13 +483,13 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     PayloadTooLarge:
-      description: 本文が大きすぎる（手書きの保存・編集は 20 MB、ほかは 16 KB まで。gzip で縮めて送ったときは、ほどいた大きさも 20 MB まで）
+      description: 本文が大きすぎる（手書きの保存・編集は 20 MB、計測は 1 KB、ほかは 16 KB まで。gzip で縮めて送ったときは、ほどいた大きさも 20 MB まで）
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     TooManyRequests:
-      description: 試行回数が多すぎる（kappaas-auth のレート制限）
+      description: 回数が多すぎる（ログインは kappaas-auth のレート制限、計測は backend の制限）
       content:
         application/json:
           schema:
@@ -483,6 +509,25 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
   schemas:
+    TrialEvent:
+      type: object
+      additionalProperties: false
+      required: [event, text, returning]
+      properties:
+        event:
+          type: string
+          enum: [text_open, first_stroke, finish]
+        text:
+          type: string
+          description: お手本の slug
+          example: octobers
+        tool:
+          type: string
+          enum: [finger, pen, mouse]
+          description: 書いた道具。`first_stroke` では必須、`text_open` では付けない
+        returning:
+          type: boolean
+          description: 前の日までに書いたものが端末にあるか
     ErrorResponse:
       type: object
       required: [error]

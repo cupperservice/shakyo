@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { structuredLogger, logEvent } from "./middleware/logger.js";
 import auth from "./routes/auth.js";
+import events from "./routes/events.js";
 import groups from "./routes/groups.js";
 import writings from "./routes/writings.js";
 import { checkDynamoDB } from "./services/dynamo.js";
@@ -31,6 +32,7 @@ app.use("*", async (c, next) => (isWritingUpload(c) ? next() : defaultBodyLimit(
 app.route("/auth", auth);
 app.route("/writings", writings);
 app.route("/groups", groups);
+app.route("/events", events);
 
 // ヘルスチェック
 app.get("/health", (c) => c.json({ status: "ok" }));

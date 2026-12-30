@@ -30,6 +30,8 @@ interface Props {
   fingerDrawing: boolean;
   /** 端末がペンと見分けるもので触れたとき */
   onPenUsed: () => void;
+  /** 1画書き終えたとき、その道具（Pointer Events の種類）を知らせる。onChange より先に呼ぶ */
+  onStroke?: (pointerType: string) => void;
   /** 紙の枚数の上限 */
   maxPages?: number;
   /** 罫線の間隔の倍率 */
@@ -91,6 +93,7 @@ export default function HandwritingCanvas({
   ruling,
   fingerDrawing,
   onPenUsed,
+  onStroke,
   maxPages = MAX_PAGES,
   rulingScale,
   trace,
@@ -227,7 +230,7 @@ export default function HandwritingCanvas({
   function handlePointerUp(e: PointerEvent<HTMLCanvasElement>) {
     if (e.pointerId !== activePointerRef.current) return;
     activePointerRef.current = null;
-    const isPen = activeTypeRef.current === "pen";
+    const pointerType = activeTypeRef.current ?? "mouse";
     activeTypeRef.current = null;
 
     const erased = erasingRef.current;
@@ -243,9 +246,10 @@ export default function HandwritingCanvas({
     currentStrokeRef.current = null;
     if (!stroke || stroke.points.length === 0) return;
     // 筆圧が取れず、ずっと 0 を返すペンは、マウスと同じ太さにする
-    if (isPen && stroke.points.every((point) => point.p === 0)) {
+    if (pointerType === "pen" && stroke.points.every((point) => point.p === 0)) {
       for (const point of stroke.points) point.p = DEFAULT_PRESSURE;
     }
+    onStroke?.(pointerType);
     onChange([...strokes, stroke]);
   }
 

@@ -1,5 +1,6 @@
 "use client";
 import { isRuling, type Point, type Ruling, type Stroke } from "./handwriting";
+import { COPY_TEXTS } from "./texts";
 
 // お手本を写したものは、サーバーに送らずこの端末の localStorage だけに置く
 const KEY_PREFIX = "textWork:";
@@ -55,4 +56,13 @@ export function saveTextWork(slug: string, work: Omit<TextWork, "updatedAt">): b
   } catch {
     return false;
   }
+}
+
+/** 前の日まで（端末の日付）に書いたものが、どれか1つでも残っているか */
+export function hasEarlierTextWork(now: Date = new Date()): boolean {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return COPY_TEXTS.some(({ slug }) => {
+    const work = loadTextWork(slug);
+    return work !== null && Date.parse(work.updatedAt) < today;
+  });
 }
