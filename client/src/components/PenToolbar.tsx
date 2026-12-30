@@ -7,6 +7,8 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import CreateIcon from "@mui/icons-material/Create";
 import PaletteIcon from "@mui/icons-material/Palette";
+import TouchAppIcon from "@mui/icons-material/TouchApp";
+import type { FingerDrawing } from "@/lib/finger-setting";
 import { PEN_COLORS, PEN_WIDTHS, type PenStyle } from "@/lib/handwriting";
 import EraserIcon from "./EraserIcon";
 import type { ToolMode } from "./HandwritingCanvas";
@@ -16,6 +18,7 @@ interface Props {
   onModeChange: (mode: ToolMode) => void;
   pen: PenStyle;
   onPenChange: (pen: PenStyle) => void;
+  finger: FingerDrawing;
   disabled?: boolean;
 }
 
@@ -35,8 +38,8 @@ function swatchSx(selected: boolean) {
   } as const;
 }
 
-/** ペンと消しゴムの切り替え、ペンの色と太さ。色か太さを選ぶとペンに戻る */
-export default function PenToolbar({ mode, onModeChange, pen, onPenChange, disabled = false }: Props) {
+/** ペンと消しゴムの切り替え、「指で書く」の切り替え（タッチが使える端末だけ）、ペンの色と太さ。色か太さを選ぶとペンに戻る */
+export default function PenToolbar({ mode, onModeChange, pen, onPenChange, finger, disabled = false }: Props) {
   const isPresetColor = PEN_COLORS.some((c) => c.value === pen.color);
 
   function choose(next: PenStyle) {
@@ -65,6 +68,20 @@ export default function PenToolbar({ mode, onModeChange, pen, onPenChange, disab
           </ToggleButton>
         </Tooltip>
       </ToggleButtonGroup>
+
+      {finger.available && (
+        <ToggleButton
+          value="finger"
+          selected={finger.enabled}
+          onChange={() => finger.choose(!finger.enabled)}
+          size="small"
+          disabled={disabled}
+          sx={{ gap: 0.5, px: 1.5 }}
+        >
+          <TouchAppIcon />
+          指で書く
+        </ToggleButton>
+      )}
 
       <Divider orientation="vertical" flexItem />
 

@@ -13,6 +13,7 @@ import HandwritingCanvas, { type ToolMode } from "./HandwritingCanvas";
 import PenToolbar from "./PenToolbar";
 import RulingPicker from "./RulingPicker";
 import { ApiError, type WritingInput } from "@/lib/api";
+import { useFingerDrawing } from "@/lib/finger-setting";
 import { usePenStyle } from "@/lib/pen-settings";
 import { loadLastRuling, saveLastRuling } from "@/lib/ruling-settings";
 import {
@@ -59,6 +60,7 @@ export default function WritingEditor({
   const [history, setHistory] = useState<Stroke[][]>([]);
   const [mode, setMode] = useState<ToolMode>("pen");
   const [pen, setPen] = usePenStyle();
+  const finger = useFingerDrawing(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -170,13 +172,25 @@ export default function WritingEditor({
             保存
           </Button>
         </Box>
-        <PenToolbar mode={mode} onModeChange={setMode} pen={pen} onPenChange={setPen} disabled={saving} />
+        <PenToolbar mode={mode} onModeChange={setMode} pen={pen} onPenChange={setPen} finger={finger} disabled={saving} />
       </Paper>
       {error && <Alert severity="error">{error}</Alert>}
       <Typography variant="caption" color="text.secondary">
-        Apple Pencil（パソコンではマウス）で書き、指でスクロールします。消しゴムは、触れた画を丸ごと消します。最後のページに書くと、次のページが増えます。
+        {finger.enabled
+          ? "指やタッチペンで書けます。手のひらは浮かせて書いてください。スクロールするときは、紙の外をなぞるか「指で書く」を切ります。"
+          : "ペン（パソコンではマウス）で書き、指でスクロールします。"}
+        {finger.available && !finger.enabled && "ペンで書けないときは「指で書く」を入れてください。"}
+        消しゴムは、触れた画を丸ごと消します。最後のページに書くと、次のページが増えます。
       </Typography>
-      <HandwritingCanvas strokes={strokes} onChange={changeStrokes} mode={mode} pen={pen} ruling={ruling} />
+      <HandwritingCanvas
+        strokes={strokes}
+        onChange={changeStrokes}
+        mode={mode}
+        pen={pen}
+        ruling={ruling}
+        fingerDrawing={finger.enabled}
+        onPenUsed={finger.onPenUsed}
+      />
     </Box>
   );
 }
