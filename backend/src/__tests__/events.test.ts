@@ -1,22 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import app from "../app.js";
 import { RateLimiter } from "../lib/rate-limit.js";
-import { EVENTS_PER_MINUTE, TRIAL_EVENT_MESSAGE, clearEventLimitForTesting } from "../routes/events.js";
-
-let lines: string[] = [];
+import { metricsApp, resetMetricsForTesting } from "../metrics.js";
+import { EVENTS_PER_MINUTE, clearEventLimitForTesting } from "../routes/events.js";
 
 beforeEach(() => {
-  lines = [];
   clearEventLimitForTesting();
+  resetMetricsForTesting();
   vi.stubEnv("TRUSTED_PROXY_COUNT", "1");
-  vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    lines.push(String(chunk));
-    return true;
-  });
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
@@ -28,29 +22,46 @@ function post(body: unknown, headers: Record<string, string> = {}) {
   });
 }
 
-const trialLines = () => lines.map((l) => JSON.parse(l)).filter((l) => l.message === TRIAL_EVENT_MESSAGE);
+async function samples(): Promise<string[]> {
+  const res = await metricsApp.request("/metrics");
+  expect(res.status).toBe(200);
+  return (await res.text()).split("\n").filter((line) => line.startsWith("shakyo_trial_events_total{"));
+}
+
+/** 0 でない系列だけ */
+const counted = async () => (await samples()).filter((line) => !line.endsWith(" 0"));
+
+const series = (event: string, text: string, tool: string, returning: boolean) =>
+  `shakyo_trial_events_total{event="${event}",text="${text}",tool="${tool}",returning="${returning}"}`;
 
 const OPEN = { event: "text_open", text: "octobers", returning: false };
 
 describe("POST /events", () => {
   test.each([
-    OPEN,
-    { event: "first_stroke", text: "octobers", tool: "finger", returning: true },
-    { event: "finish", text: "to-be", tool: "pen", returning: false },
-    { event: "finish", text: "to-be", returning: false },
-  ])("ログインしていなくても受け取り、1行のログに出す: $event $tool", async (body) => {
-    const res = await post(body);
-    expect(res.status).toBe(204);
-    expect(trialLines()).toEqual([
-      { timestamp: expect.any(String), severity: "INFO", message: TRIAL_EVENT_MESSAGE, trial: body },
-    ]);
+    [OPEN, series("text_open", "octobers", "none", false)],
+    [
+      { event: "first_stroke", text: "octobers", tool: "finger", returning: true },
+      series("first_stroke", "octobers", "finger", true),
+    ],
+    [{ event: "finish", text: "to-be", tool: "pen", returning: false }, series("finish", "to-be", "pen", false)],
+    [{ event: "finish", text: "to-be", returning: false }, series("finish", "to-be", "none", false)],
+  ])("ログインしていなくても受け取り、数える: %j", async (body, expected) => {
+    expect((await post(body)).status).toBe(204);
+    expect((await post(body)).status).toBe(204);
+    expect(await counted()).toEqual([`${expected} 2`]);
   });
 
-  test("計測の行に、IP アドレスとセッション ID を入れない", async () => {
-    await post(OPEN, { Cookie: "__Host-shakyo-session=secret-session" });
-    const line = JSON.stringify(trialLines());
-    expect(line).not.toContain("203.0.113.5");
-    expect(line).not.toContain("secret-session");
+  test("起こりうる組み合わせは、はじめから 0 で出し、受け取っても系列は増えない", async () => {
+    const before = await samples();
+    // お手本10本 × また来たか2通り ×（開いた1 + 書き始めた3 + 書き終えた4）
+    expect(before).toHaveLength(160);
+    expect(await counted()).toEqual([]);
+    await post(OPEN);
+    expect(await samples()).toHaveLength(160);
+  });
+
+  test("外からの要求が届くほうのアプリには /metrics がない", async () => {
+    expect((await app.request("/metrics")).status).toBe(404);
   });
 
   test.each([
@@ -63,9 +74,9 @@ describe("POST /events", () => {
     ["決めていない項目", { ...OPEN, userId: "someone" }],
     ["配列", [OPEN]],
     ["JSON でない", "{"],
-  ])("%s なら 400 で、ログに出さない", async (_, body) => {
+  ])("%s なら 400 で、数えない", async (_, body) => {
     expect((await post(body)).status).toBe(400);
-    expect(trialLines()).toEqual([]);
+    expect(await counted()).toEqual([]);
   });
 
   test("1KB を超える本文は 413", async () => {

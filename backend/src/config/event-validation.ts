@@ -35,7 +35,7 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
 
 const KEYS = new Set(["event", "text", "tool", "returning"]);
 
-/** 決めた形のものだけを受け取る。ログに好きな文字列を書かせないよう、それ以外は null */
+/** 決めた形のものだけを受け取る。Prometheus の系列を増やされないよう、それ以外は null */
 export function parseTrialEvent(body: unknown): TrialEvent | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   if (Object.keys(body).some((key) => !KEYS.has(key))) return null;

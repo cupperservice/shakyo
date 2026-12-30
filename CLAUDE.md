@@ -176,13 +176,14 @@ cd services && docker-compose up
 backend/src/
 ├── index.ts              # 起動（必須の環境変数を確かめてから待ち受ける）
 ├── app.ts                # Hono アプリ、ルート登録、ヘルスチェック、エラー処理
+├── metrics.ts            # Prometheus のカウンターと /metrics（外から見えないよう、別のポート 9464 で待ち受ける）
 ├── middleware/
 │   ├── auth.ts           # セッションの Cookie から利用者を決める（authMiddleware）
 │   └── logger.ts         # 構造化JSONロギング（kakeibon と同じ）
 ├── routes/
 │   ├── auth.ts           # /auth/*（login, logout, session。kappaas-auth のセッションを使う）
 │   ├── writings.ts       # /writings/*（一覧・保存・1件・編集・グループへの移動・削除）
-│   ├── events.ts         # /events（お試しの計測。ログインなしで受け取り、1行のログに出す）
+│   ├── events.ts         # /events（お試しの計測。ログインなしで受け取り、Prometheus の数を増やす）
 │   └── groups.ts         # /groups/*（グループの一覧・作成・名前の変更・削除）
 ├── services/
 │   ├── kappaas-auth.ts   # kappaas-auth の /v1 を呼ぶ（時間切れ 10 秒）

@@ -55,14 +55,37 @@ kappaas-apps の `services/shakyo/overlays/<env>/` で環境ごとに入れる�
 
 ## お試しの計測を数える
 
-お試しの画面（`/texts/[slug]`）の計測は、backend が `message` を `trial event` にした1行のログに出す（中身は [spec.md](spec.md) の「計測」）。出来事ごとの数は次で分かる。
+お試しの画面（`/texts/[slug]`）の計測は、backend が Prometheus のカウンター `shakyo_trial_events_total` に数える（中身は [spec.md](spec.md) の「計測」）。
 
-```bash
-kubectl -n shakyo logs -l app=shakyo-backend -c backend --tail=-1 \
-  | jq -R 'fromjson? | select(.message == "trial event") | .trial.event' | sort | uniq -c
+| ラベル | 値 |
+|---|---|
+| `event` | `text_open`・`first_stroke`・`finish` |
+| `text` | お手本の slug |
+| `tool` | `finger`・`pen`・`mouse`。分からないときは `none` |
+| `returning` | 前の日までに書いたものが端末にあれば `true` |
+
+- `/metrics` は、アプリのポート（8080）とは別の 9464 番（環境変数 `METRICS_PORT` で変えられる）に出す。client が `/api/*` を 8080 番へそのまま中継するので、同じポートに置くと外から見えてしまうため
+- 集める設定（PodMonitor）と、Prometheus からの通信の許可（NetworkPolicy）は kappaas-apps の `services/shakyo/base/backend/`
+
+Grafana の Explore で見る。`7d` は見たい期間に変える。
+
+```promql
+# 出来事ごとの数
+sum by (event) (increase(shakyo_trial_events_total[7d]))
+
+# 書き終えた割合（目安は 0.3）
+sum(increase(shakyo_trial_events_total{event="finish"}[7d])) / sum(increase(shakyo_trial_events_total{event="text_open"}[7d]))
+
+# お手本ごとの、書き終えた割合
+sum by (text) (increase(shakyo_trial_events_total{event="finish"}[7d])) / sum by (text) (increase(shakyo_trial_events_total{event="text_open"}[7d]))
+
+# 開いた人のうち、前の日までに書いたものがある割合
+sum(increase(shakyo_trial_events_total{event="text_open",returning="true"}[7d])) / sum(increase(shakyo_trial_events_total{event="text_open"}[7d]))
 ```
 
-- **ログを集めて残す仕組みはクラスタにない**ので、数えられるのは今ある Pod のログに残っている分だけ。Pod が入れ替わる（イメージの更新・再起動）と、それまでの分は消える。続けて見るなら、更新の前に数えて控えておく
+- Pod が入れ替わっても数は続く。Pod が止まる直前の、まだ集められていない分だけは抜ける
+- `increase()` は前後の値から見積もるので、整数にならないことがある
+- 残るのは Prometheus の保持期間まで（本番 15日・開発 7日。kappaas-apps の `charts/kube-prometheus-stack`）。それより前と比べたいときは、数を控えておく
 
 ## イメージを更新する
 
