@@ -7,6 +7,7 @@ import Button from "@mui/material/Button";
 import { keyframes } from "@mui/material/styles";
 import ShakyoBrush from "@/components/ShakyoBrush";
 import { authApi } from "@/lib/api";
+import { todaysText } from "@/lib/texts";
 import { INK, INK_SOFT, MINCHO, RULE, SCRIPT, VERMILION, WASHI, WASHI_TEXTURE } from "@/lib/washi";
 
 // トップページは画面の色（ライト・ダーク）に関わらず、和紙と墨の色で見せる
@@ -197,31 +198,42 @@ function Landing() {
               英文を、一字ずつ手で書き写す。
             </Box>
             <Box component="p" sx={{ m: 0, fontFamily: MINCHO, fontSize: 15, color: INK_SOFT, lineHeight: 1.9 }}>
-              Apple Pencil で英文をゆっくり書き写し、
+              ペンでも指でも、今日の一文をその場で書けます。
               <br />
-              書いたものを残して、あとから見返せます。
+              ログインすると、書いたものを残して見返せます。
             </Box>
           </Box>
-          <Button
-            component={Link}
-            href="/login"
-            variant="contained"
-            size="large"
-            disableElevation
-            sx={{
-              px: 5,
-              py: 1.25,
-              borderRadius: 0,
-              fontFamily: MINCHO,
-              fontSize: 17,
-              letterSpacing: "0.2em",
-              bgcolor: INK,
-              color: PAPER,
-              "&:hover": { bgcolor: VERMILION },
-            }}
-          >
-            ログイン
-          </Button>
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, justifyContent: "center" }}>
+            <Button
+              component={Link}
+              href={`/texts/${todaysText().slug}`}
+              variant="contained"
+              size="large"
+              disableElevation
+              sx={{
+                px: 5,
+                py: 1.25,
+                borderRadius: 0,
+                fontFamily: MINCHO,
+                fontSize: 17,
+                letterSpacing: "0.2em",
+                bgcolor: INK,
+                color: PAPER,
+                "&:hover": { bgcolor: VERMILION },
+              }}
+            >
+              書いてみる
+            </Button>
+            {/* 画面の色がダークでも和紙の上に出すので、墨の色を決めておく */}
+            <Button
+              component={Link}
+              href="/login"
+              size="large"
+              sx={{ px: 3, py: 1.25, borderRadius: 0, fontFamily: MINCHO, fontSize: 15, color: INK }}
+            >
+              ログイン
+            </Button>
+          </Box>
         </Box>
       </Box>
     </Box>

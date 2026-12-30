@@ -10,6 +10,10 @@ interface Props {
   width: number;
   pageHeight: number;
   ruling: Ruling;
+  /** 罫線の間隔の倍率 */
+  rulingScale?: number;
+  /** なぞるために薄く敷くお手本（改行で行を分ける） */
+  trace?: string;
   /** 書けるページなら true（Pointer Events を受け、指のスクロールは通す） */
   interactive?: boolean;
   /** 書けるページでのカーソル（消しゴムのときは変える） */
@@ -37,6 +41,8 @@ export default function PageCanvas({
   width,
   pageHeight,
   ruling,
+  rulingScale = 1,
+  trace,
   interactive = false,
   cursor = "crosshair",
   fingerDrawing = false,
@@ -67,8 +73,8 @@ export default function PageCanvas({
     if (canvas.width !== width * ratio) canvas.width = width * ratio;
     if (canvas.height !== pageHeight * ratio) canvas.height = pageHeight * ratio;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    renderPage(ctx, strokes, pageIndex, width, pageHeight, { ruling });
-  }, [near, strokes, pageIndex, width, pageHeight, ruling]);
+    renderPage(ctx, strokes, pageIndex, width, pageHeight, { ruling, rulingScale, trace });
+  }, [near, strokes, pageIndex, width, pageHeight, ruling, rulingScale, trace]);
 
   // 外したときにメモリをすぐ返すよう、大きさを0にする（Safari は GC まで持ち続けることがある）
   useEffect(() => {

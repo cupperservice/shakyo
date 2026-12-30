@@ -217,6 +217,8 @@ client/src/
 │   ├── api/[...path]/route.ts  # バックエンドへのプロキシ
 │   ├── login/                  # ログイン
 │   ├── page.tsx                # トップ（写経をイメージした画面。ログインしていれば /writings へ）
+│   ├── texts/page.tsx          # お手本の一覧（ログインは要らない）
+│   ├── texts/[slug]/           # お手本を見ながら1枚書く（ログインは要らない。書いたものは端末の中だけに残す）
 │   ├── write/                  # 手書き
 │   ├── writings/page.tsx       # 一覧（左にグループのツリー、カード表示・リスト表示の切り替え、長押し・右クリックのメニューで編集・削除、引きずってグループへ移す）
 │   ├── writings/[id]/          # 詳細（開いたらそのまま編集できる）
@@ -228,6 +230,7 @@ client/src/
 │   ├── RulingIcon.tsx          # 罫線の模様を紙の形で描いたアイコン
 │   ├── RulingPicker.tsx        # 罫線のアイコンを押すと模様の一覧を出して選ぶ
 │   ├── WritingEditor.tsx       # タイトルと手書きを入れる画面の本体（新規作成と詳細で使う）
+│   ├── TextWriter.tsx          # お手本を書く画面の本体（なぞる・書き終えた・もう一度書く）
 │   ├── EraserIcon.tsx          # 消しゴムのアイコン（MUI にないため）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
 │   ├── GroupTree.tsx           # 一覧の左のツリー（すべて・未分類・グループ。開くと中の文章、引きずった文章の置き場所）
@@ -240,10 +243,14 @@ client/src/
     ├── api.ts                  # API クライアント（tokenManager, authApi, writingsApi, groupsApi）
     ├── handwriting.ts          # 筆跡の型（画ごとの色・太さ）、ペンの色と太さ、筆圧で太さが変わる線の描画（均した筆圧・曲線で補う）、ページの描画、消しゴムの当たり判定、1ページ目の PNG の作成
     ├── format.ts               # 日時の表示
-    ├── finger-setting.ts      # 「指で書く」の切り替えを localStorage に残す（ペンで書いたら自動で切る）
+    ├── finger-setting.ts       # 「指で書く」の切り替えを localStorage に残す（ペンで書いたら自動で切る）
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作と、引きずって移す操作を付ける
     ├── list-view.ts            # 一覧の表示の形（カード・リスト）とツリーで選んだものを localStorage に残す
+    ├── stroke-history.ts       # 筆跡と、元に戻すための履歴（WritingEditor と TextWriter で使う）
+    ├── texts.ts                # お手本の英文・訳、今日のお手本
+    ├── text-works.ts           # お手本を写したものを localStorage に残す
+    ├── trace-font.ts           # なぞる字のフォント（Andika）を要るときに読む
     ├── ruling-settings.ts      # 最後に選んだ罫線を localStorage に残す（新規作成の最初の罫線）
     ├── washi.ts                # 和紙と墨のスタイルの色・字体・和紙のざらつき
     └── use-require-auth.ts     # ログインしていなければ /login へ移す

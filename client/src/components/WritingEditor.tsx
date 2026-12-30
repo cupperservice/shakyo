@@ -15,6 +15,7 @@ import RulingPicker from "./RulingPicker";
 import { ApiError, type WritingInput } from "@/lib/api";
 import { useFingerDrawing } from "@/lib/finger-setting";
 import { usePenStyle } from "@/lib/pen-settings";
+import { useStrokeHistory } from "@/lib/stroke-history";
 import { loadLastRuling, saveLastRuling } from "@/lib/ruling-settings";
 import {
   MAX_PAGES,
@@ -29,8 +30,6 @@ import {
 
 // backend の MAX_TITLE_LENGTH と同じ
 const MAX_TITLE_LENGTH = 100;
-// 元に戻せる回数。画のオブジェクトは使い回すので、1回分は配列1つの大きさですむ
-const MAX_HISTORY = 500;
 
 // 新規作成のときの元の筆跡（描き直すたびに別の配列にならないよう、1つを使い回す）
 const NO_STROKES: Stroke[] = [];
@@ -53,11 +52,9 @@ export default function WritingEditor({
   onSave,
 }: Props) {
   const [title, setTitle] = useState(initialTitle);
-  const [strokes, setStrokes] = useState<Stroke[]>(initialStrokes);
+  const { strokes, change: changeStrokes, undo, canUndo } = useStrokeHistory(initialStrokes);
   const [ruling, setRuling] = useState<Ruling>(initialRuling ?? DEFAULT_RULING);
   const [original] = useState({ title: initialTitle.trim(), strokes: initialStrokes, ruling: initialRuling });
-  // 変える前の筆跡を積んでおき、元に戻すで1つずつ戻す（1画書く・消しゴム・全部消す、のどれも戻せる）
-  const [history, setHistory] = useState<Stroke[][]>([]);
   const [mode, setMode] = useState<ToolMode>("pen");
   const [pen, setPen] = usePenStyle();
   const finger = useFingerDrawing(false);
@@ -78,18 +75,6 @@ export default function WritingEditor({
   function changeRuling(next: Ruling) {
     setRuling(next);
     saveLastRuling(next);
-  }
-
-  function changeStrokes(next: Stroke[]) {
-    setHistory((prev) => [...prev, strokes].slice(-MAX_HISTORY));
-    setStrokes(next);
-  }
-
-  function undo() {
-    const previous = history[history.length - 1];
-    if (!previous) return;
-    setHistory(history.slice(0, -1));
-    setStrokes(previous);
   }
 
   async function handleSave() {
@@ -143,7 +128,7 @@ export default function WritingEditor({
             variant="outlined"
             startIcon={<UndoIcon />}
             onClick={undo}
-            disabled={history.length === 0 || saving}
+            disabled={!canUndo || saving}
           >
             元に戻す
           </Button>

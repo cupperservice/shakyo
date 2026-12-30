@@ -30,6 +30,14 @@ interface Props {
   fingerDrawing: boolean;
   /** 端末がペンと見分けるもので触れたとき */
   onPenUsed: () => void;
+  /** 紙の枚数の上限 */
+  maxPages?: number;
+  /** 罫線の間隔の倍率 */
+  rulingScale?: number;
+  /** なぞるために薄く敷くお手本（改行で行を分ける）。筆跡には入らない */
+  trace?: string;
+  /** 見せるだけで書けないようにする */
+  readOnly?: boolean;
 }
 
 // マウスと指は筆圧が取れないので、真ん中の値にそろえる
@@ -38,7 +46,6 @@ const DEFAULT_PRESSURE = 0.5;
 const MIN_POINT_DISTANCE = 1.5;
 // 消しゴムが届く半径（論理 px）
 const ERASER_RADIUS = 12;
-const MAX_Y = MAX_PAGES * PAGE_HEIGHT;
 
 function round(value: number, digits: number): number {
   const scale = 10 ** digits;
@@ -50,9 +57,9 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /** 表示するページ数。書いた最後のページの下に、空のページを1枚出しておく */
-export function visiblePageCount(strokes: Stroke[]): number {
+export function visiblePageCount(strokes: Stroke[], maxPages: number = MAX_PAGES): number {
   if (strokes.length === 0) return 1;
-  return Math.min(MAX_PAGES, usedPageCount(strokes, PAGE_HEIGHT) + 1);
+  return Math.min(maxPages, usedPageCount(strokes, PAGE_HEIGHT) + 1);
 }
 
 /** Safari の Touch にだけある touchType（"stylus" なら Apple Pencil） */
@@ -84,6 +91,10 @@ export default function HandwritingCanvas({
   ruling,
   fingerDrawing,
   onPenUsed,
+  maxPages = MAX_PAGES,
+  rulingScale,
+  trace,
+  readOnly = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentStrokeRef = useRef<Stroke | null>(null);
@@ -124,7 +135,7 @@ export default function HandwritingCanvas({
     const localY = ((e.clientY - rect.top) * PAGE_HEIGHT) / rect.height;
     return {
       x: round(clamp(((e.clientX - rect.left) * PAGE_WIDTH) / rect.width, 0, PAGE_WIDTH), 1),
-      y: round(clamp(pageIndex * PAGE_HEIGHT + localY, 0, MAX_Y), 1),
+      y: round(clamp(pageIndex * PAGE_HEIGHT + localY, 0, maxPages * PAGE_HEIGHT), 1),
       t: Math.max(0, Math.round(e.timeStamp - startTime)),
       p: e.pointerType === "pen" ? round(e.pressure, 2) : DEFAULT_PRESSURE,
     };
@@ -161,6 +172,7 @@ export default function HandwritingCanvas({
   }
 
   function handlePointerDown(pageIndex: number, e: PointerEvent<HTMLCanvasElement>) {
+    if (readOnly) return;
     if (activePointerRef.current !== null) {
       // 手のひらが先に触れて線になりかけているときは、それを捨ててペンで書く。ほかの2本目は無視する
       if (e.pointerType !== "pen" || activeTypeRef.current !== "touch") return;
@@ -238,7 +250,7 @@ export default function HandwritingCanvas({
   }
 
   const shown = erasing ?? strokes;
-  const pageCount = visiblePageCount(shown);
+  const pageCount = visiblePageCount(shown, maxPages);
 
   return (
     <Box ref={containerRef} sx={{ display: "grid", gap: 2 }}>
@@ -250,7 +262,9 @@ export default function HandwritingCanvas({
           width={PAGE_WIDTH}
           pageHeight={PAGE_HEIGHT}
           ruling={ruling}
-          interactive
+          rulingScale={rulingScale}
+          trace={trace}
+          interactive={!readOnly}
           fingerDrawing={fingerDrawing}
           cursor={mode === "eraser" ? "cell" : "crosshair"}
           onPointerDown={(e) => handlePointerDown(pageIndex, e)}
