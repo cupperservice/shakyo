@@ -53,6 +53,21 @@ test.describe("指の操作（iPad）", () => {
     await expect(page.getByRole("menuitem", { name: "編集" })).toHaveCount(0);
   });
 
+  test("カレンダーでは、長押しすると指を離す前にメニューを出す", async ({ authedPage: page, api }) => {
+    await api.createWriting("カレンダーの文章");
+    await page.goto("/writings");
+    await page.getByRole("button", { name: "カレンダーで表示" }).click();
+    await expect(page.getByRole("table")).toBeVisible();
+    await listItem(page, "カレンダーの文章").scrollIntoViewIfNeeded();
+    const cdp = await page.context().newCDPSession(page);
+
+    await touch(cdp, "touchStart", await center(page, listItem(page, "カレンダーの文章")));
+    await expect(page.getByRole("menuitem", { name: "削除" })).toBeVisible();
+    await touch(cdp, "touchEnd");
+    await expect(page.getByRole("menuitem", { name: "削除" })).toBeVisible();
+    await expect(page).toHaveURL("/writings");
+  });
+
   test("短くタップすると詳細へ移る", async ({ authedPage: page, api }) => {
     const writing = await api.createWriting("タップする文章");
     await page.goto("/writings");

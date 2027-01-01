@@ -1,5 +1,5 @@
 "use client";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
@@ -27,17 +27,29 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
+import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DriveFileRenameOutlineIcon from "@mui/icons-material/DriveFileRenameOutline";
 import EditIcon from "@mui/icons-material/Edit";
+import FolderOutlinedIcon from "@mui/icons-material/FolderOutlined";
 import GridViewIcon from "@mui/icons-material/GridView";
 import ViewListIcon from "@mui/icons-material/ViewList";
 import GroupTree, { ALL, UNGROUPED } from "@/components/GroupTree";
 import PageLayout from "@/components/PageLayout";
+import WritingCalendar from "@/components/WritingCalendar";
 import { ApiError, groupsApi, writingsApi, type Group, type WritingSummary } from "@/lib/api";
+import { dayKey, monthKey } from "@/lib/calendar";
 import { displayTitle, formatDateTime } from "@/lib/format";
 import { NO_TOUCH_CALLOUT_SX, useItemMenu } from "@/lib/item-menu";
-import { useGroupFilter, useListView, type ListView } from "@/lib/list-view";
+import {
+  clearCalendarPosition,
+  useCalendarPosition,
+  useGroupFilter,
+  useListMode,
+  useListView,
+  type ListMode,
+  type ListView,
+} from "@/lib/list-view";
 import { KINARI } from "@/lib/washi";
 
 // 画像は1ページ目（縦長）なので、書き始めの上の方を横長の枠で見せる
@@ -186,16 +198,70 @@ function DragGhost({ writing, x, y }: { writing: WritingSummary; x: number; y: n
   );
 }
 
-/** 新規作成の行き先。グループを選んでいれば、そのグループに入れて作る */
-function writeHref(filter: string): string {
-  return filter === ALL || filter === UNGROUPED ? "/write" : `/write?group=${encodeURIComponent(filter)}`;
+/** 新規作成の行き先。グループを選んでいれば、そのグループに入れて作る。カレンダーではグループが見えないので未分類にする */
+function writeHref(mode: ListMode, filter: string): string {
+  return mode === "calendar" || filter === ALL || filter === UNGROUPED ? "/write" : `/write?group=${encodeURIComponent(filter)}`;
+}
+
+/**
+ * カレンダーの表示。作った日に朱印と件数を出し、下に文章を並べる（日を選んでいなければ、その月の全部）。
+ * グループに関わらず、すべての文章を数える
+ */
+function CalendarBrowser({
+  writings,
+  renderItems,
+}: {
+  writings: WritingSummary[];
+  renderItems: (writings: WritingSummary[]) => ReactNode;
+}) {
+  const [{ month, day }, setPosition] = useCalendarPosition();
+  const byDay = useMemo(() => {
+    const map = new Map<string, WritingSummary[]>();
+    for (const writing of writings) {
+      const key = dayKey(new Date(writing.createdAt));
+      const list = map.get(key);
+      if (list) list.push(writing);
+      else map.set(key, [writing]);
+    }
+    return map;
+  }, [writings]);
+  const counts = useMemo(() => new Map([...byDay].map(([key, list]) => [key, list.length])), [byDay]);
+
+  // 選んでいた日の文章をすべて消したら、月全体に戻す
+  const selectedDay = day !== null && byDay.has(day) ? day : null;
+  const shown = useMemo(() => {
+    if (selectedDay !== null) return byDay.get(selectedDay) ?? [];
+    const prefix = `${monthKey(month)}-`;
+    return writings.filter((w) => dayKey(new Date(w.createdAt)).startsWith(prefix));
+  }, [writings, byDay, selectedDay, month]);
+  const period = selectedDay === null ? `${month.month}月` : `${month.month}月${Number(selectedDay.slice(-2))}日`;
+
+  return (
+    <Box sx={{ display: "grid", gap: 2 }}>
+      <WritingCalendar
+        month={month}
+        onMonthChange={(next) => setPosition({ month: next, day: null })}
+        counts={counts}
+        selectedDay={selectedDay}
+        onSelectDay={(next) => setPosition({ month, day: next })}
+      />
+      {writings.length > 0 && (
+        <Typography component="h3" variant="subtitle1" aria-live="polite" sx={{ fontWeight: 600 }}>
+          {shown.length === 0 ? `${period}に書いた文章はありません` : `${period}に書いた文章 ${shown.length}件`}
+        </Typography>
+      )}
+      {shown.length > 0 && renderItems(shown)}
+    </Box>
+  );
 }
 
 function WritingList({
+  mode,
   view,
   filter,
   setFilter,
 }: {
+  mode: ListMode;
   view: ListView;
   filter: string;
   setFilter: (filter: string) => void;
@@ -207,7 +273,10 @@ function WritingList({
   const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
 
-  const writingMenu = useItemMenu<WritingSummary>({ onDrop: (writing, target) => moveWriting(writing, target) });
+  const writingMenu = useItemMenu<WritingSummary>(
+    // カレンダーには置ける場所（グループ）がないので、引きずれないようにする
+    mode === "group" ? { onDrop: (writing, target) => moveWriting(writing, target) } : undefined
+  );
   const groupMenu = useItemMenu<Group>();
   const [deleteTarget, setDeleteTarget] = useState<WritingSummary | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<Group | null>(null);
@@ -324,6 +393,29 @@ function WritingList({
   const activeWritingId = writingMenu.menu?.item.id ?? writingDrag?.item.id ?? deleteTarget?.id ?? null;
   const activeGroupId = groupMenu.menu?.item.id ?? deleteGroupTarget?.id ?? null;
 
+  const renderItems = (items: WritingSummary[]) =>
+    view === "list" ? (
+      <WritingRows writings={items} bind={writingMenu.bind} selectedId={activeWritingId} />
+    ) : (
+      <WritingCards writings={items} bind={writingMenu.bind} selectedId={activeWritingId} />
+    );
+  const empty = (
+    <Box sx={{ textAlign: "center", py: 8 }}>
+      <Typography color="text.secondary" sx={{ mb: 2 }}>
+        まだ何も書いていません
+      </Typography>
+      <Button
+        variant="contained"
+        component={Link}
+        href={writeHref(mode, activeFilter)}
+        onClick={clearCalendarPosition}
+        startIcon={<EditIcon />}
+      >
+        書いてみる
+      </Button>
+    </Box>
+  );
+
   return (
     <>
       {actionError && (
@@ -331,61 +423,59 @@ function WritingList({
           {actionError}
         </Alert>
       )}
-      <Box
-        sx={{
-          display: "flex",
-          flexDirection: { xs: "column", sm: "row" },
-          alignItems: { xs: "stretch", sm: "flex-start" },
-          gap: 3,
-        }}
-      >
+      {mode === "calendar" ? (
+        <>
+          <CalendarBrowser writings={writings} renderItems={renderItems} />
+          {writings.length === 0 && empty}
+        </>
+      ) : (
         <Box
-          component="nav"
-          aria-label="グループ"
           sx={{
-            width: { sm: 220, md: 250 },
-            flexShrink: 0,
-            position: { sm: "sticky" },
-            top: { sm: 16 },
+            display: "flex",
+            flexDirection: { xs: "column", sm: "row" },
+            alignItems: { xs: "stretch", sm: "flex-start" },
+            gap: 3,
           }}
         >
-          <GroupTree
-            groups={groups}
-            writings={writings}
-            filter={activeFilter}
-            onFilterChange={setFilter}
-            dropOver={writingDrag?.phase === "dragging" ? writingDrag.over : null}
-            writingBind={writingMenu.bind}
-            groupBind={groupMenu.bind}
-            activeWritingId={activeWritingId}
-            activeGroupId={activeGroupId}
-            renamingId={renamingId}
-            onRename={handleRenameGroup}
-            onRenameEnd={() => setRenamingId(null)}
-            onCreate={handleCreateGroup}
-          />
-        </Box>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          {writings.length === 0 ? (
-            <Box sx={{ textAlign: "center", py: 8 }}>
-              <Typography color="text.secondary" sx={{ mb: 2 }}>
-                まだ何も書いていません
+          <Box
+            component="nav"
+            aria-label="グループ"
+            sx={{
+              width: { sm: 220, md: 250 },
+              flexShrink: 0,
+              position: { sm: "sticky" },
+              top: { sm: 16 },
+            }}
+          >
+            <GroupTree
+              groups={groups}
+              writings={writings}
+              filter={activeFilter}
+              onFilterChange={setFilter}
+              dropOver={writingDrag?.phase === "dragging" ? writingDrag.over : null}
+              writingBind={writingMenu.bind}
+              groupBind={groupMenu.bind}
+              activeWritingId={activeWritingId}
+              activeGroupId={activeGroupId}
+              renamingId={renamingId}
+              onRename={handleRenameGroup}
+              onRenameEnd={() => setRenamingId(null)}
+              onCreate={handleCreateGroup}
+            />
+          </Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            {writings.length === 0 ? (
+              empty
+            ) : shown.length === 0 ? (
+              <Typography color="text.secondary" sx={{ textAlign: "center", py: 8 }}>
+                {activeFilter === UNGROUPED ? "未分類の文章はありません" : "このグループにはまだ文章がありません"}
               </Typography>
-              <Button variant="contained" component={Link} href={writeHref(activeFilter)} startIcon={<EditIcon />}>
-                書いてみる
-              </Button>
-            </Box>
-          ) : shown.length === 0 ? (
-            <Typography color="text.secondary" sx={{ textAlign: "center", py: 8 }}>
-              {activeFilter === UNGROUPED ? "未分類の文章はありません" : "このグループにはまだ文章がありません"}
-            </Typography>
-          ) : view === "list" ? (
-            <WritingRows writings={shown} bind={writingMenu.bind} selectedId={activeWritingId} />
-          ) : (
-            <WritingCards writings={shown} bind={writingMenu.bind} selectedId={activeWritingId} />
-          )}
+            ) : (
+              renderItems(shown)
+            )}
+          </Box>
         </Box>
-      </Box>
+      )}
       {writingDrag && <DragGhost writing={writingDrag.item} x={writingDrag.x} y={writingDrag.y} />}
 
       <Menu
@@ -440,7 +530,7 @@ function WritingList({
           onClick={() => {
             const target = groupMenu.menu?.item;
             groupMenu.close();
-            if (target) router.push(writeHref(target.id));
+            if (target) router.push(writeHref("group", target.id));
           }}
         >
           <ListItemIcon>
@@ -515,12 +605,27 @@ function sortGroups(groups: Group[]): Group[] {
 }
 
 export default function HomePage() {
+  const [mode, setMode] = useListMode();
   const [view, setView] = useListView();
   const [filter, setFilter] = useGroupFilter();
   return (
     <PageLayout>
       {/* 見出しは置かず、表示の切り替えと新規作成のボタンを右に寄せる */}
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 2 }}>
+        <ToggleButtonGroup
+          value={mode}
+          exclusive
+          size="small"
+          onChange={(_, next: ListMode | null) => next && setMode(next)}
+          aria-label="分け方の切り替え"
+        >
+          <ToggleButton value="group" aria-label="グループで表示" title="グループで表示">
+            <FolderOutlinedIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="calendar" aria-label="カレンダーで表示" title="カレンダーで表示">
+            <CalendarMonthIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
         <ToggleButtonGroup
           value={view}
           exclusive
@@ -535,11 +640,17 @@ export default function HomePage() {
             <ViewListIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
-        <Button variant="contained" component={Link} href={writeHref(filter)} startIcon={<EditIcon />}>
+        <Button
+          variant="contained"
+          component={Link}
+          href={writeHref(mode, filter)}
+          onClick={clearCalendarPosition}
+          startIcon={<EditIcon />}
+        >
           新規作成
         </Button>
       </Box>
-      <WritingList view={view} filter={filter} setFilter={setFilter} />
+      <WritingList mode={mode} view={view} filter={filter} setFilter={setFilter} />
     </PageLayout>
   );
 }
