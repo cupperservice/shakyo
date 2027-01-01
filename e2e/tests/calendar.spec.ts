@@ -26,6 +26,7 @@ async function withDates(
 
 const calendar = (page: Page, name: string) => page.getByRole("table", { name: `${name}のカレンダー` });
 const day = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const popup = (page: Page, name: string) => page.getByRole("dialog", { name: `${name}に書いた文章` });
 const showCalendar = (page: Page) => page.getByRole("button", { name: "カレンダーで表示" }).click();
 
 test.describe("カレンダー", () => {
@@ -35,24 +36,32 @@ test.describe("カレンダー", () => {
     const tree = page.getByRole("navigation", { name: "グループ" });
     await expect(tree).toBeVisible();
     await expect(page.getByRole("table")).toHaveCount(0);
+    const layout = page.getByRole("group", { name: "表示の切り替え", exact: true });
+    await expect(layout).toBeVisible();
+    const before = await page.getByRole("button", { name: "カレンダーで表示" }).boundingBox();
 
     await showCalendar(page);
     await expect(page.getByRole("table")).toBeVisible();
     await expect(tree).toHaveCount(0);
+    // カードとリストの切り替えも、文章の一覧も出さない。切り替えのボタンは動かない
+    await expect(layout).toHaveCount(0);
+    await expect(listItem(page, "文章")).toHaveCount(0);
+    expect(await page.getByRole("button", { name: "カレンダーで表示" }).boundingBox()).toEqual(before);
     await page.reload();
     await expect(page.getByRole("table")).toBeVisible();
     await expect(page.getByRole("button", { name: "カレンダーで表示" })).toHaveAttribute("aria-pressed", "true");
 
     await page.getByRole("button", { name: "グループで表示" }).click();
     await expect(tree).toBeVisible();
+    await expect(layout).toBeVisible();
     await expect(page.getByRole("table")).toHaveCount(0);
   });
 
-  test("作った日に朱印と件数を出し、日を押すとその日の文章だけを並べる", async ({ authedPage: page, api }) => {
+  test("作った日に朱印と件数を出し、カーソルを当てるとその日の文章の一覧が出て、選ぶと編集へ移る", async ({ authedPage: page, api }) => {
     await withDates(page, api, {
       三日の朝: "2027-03-03T00:30:00+09:00", // UTC では前の日
       三日の夜: "2027-03-03T23:30:00+09:00",
-      十日: "2027-03-10T10:00:00+09:00",
+      十二日: "2027-03-12T10:00:00+09:00",
       先月: "2027-02-28T10:00:00+09:00",
     });
     await page.goto("/writings");
@@ -62,27 +71,67 @@ test.describe("カレンダー", () => {
     await expect(table.getByRole("button")).toHaveCount(2);
     await expect(day(page, "3月3日 2件")).toContainText("写");
     await expect(day(page, "3月3日 2件")).toContainText("2件");
-    await expect(day(page, "3月10日 1件")).toBeVisible();
+    await expect(day(page, "3月12日 1件")).toBeVisible();
     await expect(table.locator("td[aria-current='date']")).toHaveText("15");
     // 3月1日は月曜
     await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText("1");
 
-    // 日を選ばなければ、その月の全部
-    await expect(page.getByText("3月に書いた文章 3件")).toBeVisible();
-    await expect(listItem(page, "先月")).toHaveCount(0);
+    const third = popup(page, "3月3日");
+    await day(page, "3月3日 2件").hover();
+    await expect(third.getByRole("link")).toHaveCount(2);
+    await expect(third.getByRole("link", { name: "三日の朝" })).toContainText("00:30");
+    await expect(third.getByRole("link", { name: "三日の夜" })).toContainText("23:30");
 
-    await day(page, "3月3日 2件").click();
-    await expect(page.getByText("3月3日に書いた文章 2件")).toBeVisible();
-    await expect(listItem(page, "三日の朝")).toBeVisible();
-    await expect(listItem(page, "三日の夜")).toBeVisible();
-    await expect(listItem(page, "十日")).toHaveCount(0);
+    // 別の日に当てると入れ替わり、離れると閉じる（真下の日は一覧に隠れるので、離れた日で見る）
+    await day(page, "3月12日 1件").hover();
+    await expect(popup(page, "3月12日").getByRole("link", { name: "十二日" })).toBeVisible();
+    await expect(third).toHaveCount(0);
+    await page.getByRole("button", { name: "前の月" }).hover();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // もう一度押すと、月全体に戻る
-    await day(page, "3月3日 2件").click();
-    await expect(listItem(page, "十日")).toBeVisible();
+    // 一覧へカーソルを移しても閉じない
+    await day(page, "3月3日 2件").hover();
+    await third.getByRole("link", { name: "三日の夜" }).hover();
+    await page.waitForTimeout(500);
+    await third.getByRole("link", { name: "三日の夜" }).click();
+    await expect(page).toHaveURL(/\/writings\/.+/);
+    await expect(page.getByLabel("タイトル")).toHaveValue("三日の夜");
   });
 
-  test("前の月へ移って文章を開いても、戻ると同じ月と日が出る。今月より先へは進めない", async ({
+  test("日を押すと一覧が開いたままになり、もう一度押す・外を押す・Esc で閉じる", async ({
+    authedPage: page,
+    api,
+  }) => {
+    await withDates(page, api, { 三日: "2027-03-03T10:00:00+09:00", 十二日: "2027-03-12T10:00:00+09:00" });
+    await page.goto("/writings");
+    await showCalendar(page);
+    const third = day(page, "3月3日 1件");
+    const list = popup(page, "3月3日");
+
+    await third.click();
+    await page.getByRole("link", { name: "新規作成" }).hover();
+    await page.waitForTimeout(500);
+    await expect(list).toBeVisible();
+    await third.click();
+    await expect(list).toHaveCount(0);
+
+    await third.click();
+    await day(page, "3月12日 1件").click();
+    await expect(list).toHaveCount(0);
+    await expect(popup(page, "3月12日")).toBeVisible();
+    await page.getByRole("heading", { name: "2027年3月" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // キーボードだけでも開いて選べる
+    await third.focus();
+    await page.keyboard.press("Enter");
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(third).toBeFocused();
+  });
+
+  test("前の月へ移って文章を開いても、戻ると同じ月が出る。今月より先へは進めない", async ({
     authedPage: page,
     api,
   }) => {
@@ -93,17 +142,17 @@ test.describe("カレンダー", () => {
 
     const previous = page.getByRole("button", { name: "前の月" });
     await previous.click();
-    await expect(page.getByText("2月に書いた文章はありません")).toBeVisible();
+    await expect(calendar(page, "2027年2月").getByRole("button")).toHaveCount(0);
     await previous.click();
     await previous.click();
     await expect(calendar(page, "2026年12月")).toBeVisible();
     await day(page, "12月31日 1件").click();
-    await listItem(page, "年末").click();
+    await popup(page, "12月31日").getByRole("link", { name: "年末" }).click();
     await expect(page).toHaveURL(/\/writings\/.+/);
     await expect(page.locator("canvas").first()).toBeVisible();
 
     await page.goBack();
-    await expect(day(page, "12月31日 1件")).toHaveAttribute("aria-pressed", "true");
+    await expect(day(page, "12月31日 1件")).toBeVisible();
     await page.getByRole("button", { name: "今月" }).click();
     await expect(calendar(page, "2027年3月")).toBeVisible();
   });
@@ -119,13 +168,17 @@ test.describe("カレンダー", () => {
     await page.goto("/writings");
     await page.locator(`[data-drop-target='${group.id}']`).click();
     await showCalendar(page);
-    await day(page, "3月5日 2件").click();
-    await page.getByRole("button", { name: "リストで表示" }).click();
+    await expect(day(page, "3月5日 2件")).toBeVisible();
 
+    // 消すのはグループの表示で行う
     for (const left of [1, 0]) {
-      await page.locator("a[href^='/writings/']").first().click({ button: "right" });
+      await page.getByRole("button", { name: "グループで表示" }).click();
+      await page.getByRole("button", { name: /^すべて/ }).click();
+      await page.locator("a[href^='/writings/']:not(nav a)").first().click({ button: "right" });
       await page.getByRole("menuitem", { name: "削除" }).click();
       await page.getByRole("button", { name: "削除する" }).click();
+      await expect(page.locator("a[href^='/writings/']:not(nav a)")).toHaveCount(left);
+      await showCalendar(page);
       if (left > 0) await expect(day(page, `3月5日 ${left}件`)).toBeVisible();
     }
     await expect(page.getByText("まだ何も書いていません")).toBeVisible();
@@ -154,10 +207,14 @@ test.describe("カレンダー", () => {
 
   test("スマートフォンの幅でも、横にはみ出さない", async ({ authedPage: page, api }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await withDates(page, api, { 三日: "2027-03-03T10:00:00+09:00" });
+    // 3月6日は土曜（右端）、7日は日曜（左端）
+    await withDates(page, api, { 右端: "2027-03-06T10:00:00+09:00", 左端: "2027-03-07T10:00:00+09:00" });
     await page.goto("/writings");
     await showCalendar(page);
-    await expect(day(page, "3月3日 1件")).toBeVisible();
+    for (const date of ["3月6日", "3月7日"]) {
+      await day(page, `${date} 1件`).click();
+      await expect(popup(page, date).getByRole("link")).toBeInViewport({ ratio: 1 });
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 });

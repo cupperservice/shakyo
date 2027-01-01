@@ -1,5 +1,5 @@
 "use client";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
@@ -38,12 +38,10 @@ import GroupTree, { ALL, UNGROUPED } from "@/components/GroupTree";
 import PageLayout from "@/components/PageLayout";
 import WritingCalendar from "@/components/WritingCalendar";
 import { ApiError, groupsApi, writingsApi, type Group, type WritingSummary } from "@/lib/api";
-import { dayKey, monthKey } from "@/lib/calendar";
 import { displayTitle, formatDateTime } from "@/lib/format";
 import { NO_TOUCH_CALLOUT_SX, useItemMenu } from "@/lib/item-menu";
 import {
-  clearCalendarPosition,
-  useCalendarPosition,
+  clearCalendarMonth,
   useGroupFilter,
   useListMode,
   useListView,
@@ -203,58 +201,6 @@ function writeHref(mode: ListMode, filter: string): string {
   return mode === "calendar" || filter === ALL || filter === UNGROUPED ? "/write" : `/write?group=${encodeURIComponent(filter)}`;
 }
 
-/**
- * カレンダーの表示。作った日に朱印と件数を出し、下に文章を並べる（日を選んでいなければ、その月の全部）。
- * グループに関わらず、すべての文章を数える
- */
-function CalendarBrowser({
-  writings,
-  renderItems,
-}: {
-  writings: WritingSummary[];
-  renderItems: (writings: WritingSummary[]) => ReactNode;
-}) {
-  const [{ month, day }, setPosition] = useCalendarPosition();
-  const byDay = useMemo(() => {
-    const map = new Map<string, WritingSummary[]>();
-    for (const writing of writings) {
-      const key = dayKey(new Date(writing.createdAt));
-      const list = map.get(key);
-      if (list) list.push(writing);
-      else map.set(key, [writing]);
-    }
-    return map;
-  }, [writings]);
-  const counts = useMemo(() => new Map([...byDay].map(([key, list]) => [key, list.length])), [byDay]);
-
-  // 選んでいた日の文章をすべて消したら、月全体に戻す
-  const selectedDay = day !== null && byDay.has(day) ? day : null;
-  const shown = useMemo(() => {
-    if (selectedDay !== null) return byDay.get(selectedDay) ?? [];
-    const prefix = `${monthKey(month)}-`;
-    return writings.filter((w) => dayKey(new Date(w.createdAt)).startsWith(prefix));
-  }, [writings, byDay, selectedDay, month]);
-  const period = selectedDay === null ? `${month.month}月` : `${month.month}月${Number(selectedDay.slice(-2))}日`;
-
-  return (
-    <Box sx={{ display: "grid", gap: 2 }}>
-      <WritingCalendar
-        month={month}
-        onMonthChange={(next) => setPosition({ month: next, day: null })}
-        counts={counts}
-        selectedDay={selectedDay}
-        onSelectDay={(next) => setPosition({ month, day: next })}
-      />
-      {writings.length > 0 && (
-        <Typography component="h3" variant="subtitle1" aria-live="polite" sx={{ fontWeight: 600 }}>
-          {shown.length === 0 ? `${period}に書いた文章はありません` : `${period}に書いた文章 ${shown.length}件`}
-        </Typography>
-      )}
-      {shown.length > 0 && renderItems(shown)}
-    </Box>
-  );
-}
-
 function WritingList({
   mode,
   view,
@@ -273,10 +219,7 @@ function WritingList({
   const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
 
-  const writingMenu = useItemMenu<WritingSummary>(
-    // カレンダーには置ける場所（グループ）がないので、引きずれないようにする
-    mode === "group" ? { onDrop: (writing, target) => moveWriting(writing, target) } : undefined
-  );
+  const writingMenu = useItemMenu<WritingSummary>({ onDrop: (writing, target) => moveWriting(writing, target) });
   const groupMenu = useItemMenu<Group>();
   const [deleteTarget, setDeleteTarget] = useState<WritingSummary | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<Group | null>(null);
@@ -393,12 +336,6 @@ function WritingList({
   const activeWritingId = writingMenu.menu?.item.id ?? writingDrag?.item.id ?? deleteTarget?.id ?? null;
   const activeGroupId = groupMenu.menu?.item.id ?? deleteGroupTarget?.id ?? null;
 
-  const renderItems = (items: WritingSummary[]) =>
-    view === "list" ? (
-      <WritingRows writings={items} bind={writingMenu.bind} selectedId={activeWritingId} />
-    ) : (
-      <WritingCards writings={items} bind={writingMenu.bind} selectedId={activeWritingId} />
-    );
   const empty = (
     <Box sx={{ textAlign: "center", py: 8 }}>
       <Typography color="text.secondary" sx={{ mb: 2 }}>
@@ -408,7 +345,7 @@ function WritingList({
         variant="contained"
         component={Link}
         href={writeHref(mode, activeFilter)}
-        onClick={clearCalendarPosition}
+        onClick={clearCalendarMonth}
         startIcon={<EditIcon />}
       >
         書いてみる
@@ -425,7 +362,7 @@ function WritingList({
       )}
       {mode === "calendar" ? (
         <>
-          <CalendarBrowser writings={writings} renderItems={renderItems} />
+          <WritingCalendar writings={writings} />
           {writings.length === 0 && empty}
         </>
       ) : (
@@ -470,8 +407,10 @@ function WritingList({
               <Typography color="text.secondary" sx={{ textAlign: "center", py: 8 }}>
                 {activeFilter === UNGROUPED ? "未分類の文章はありません" : "このグループにはまだ文章がありません"}
               </Typography>
+            ) : view === "list" ? (
+              <WritingRows writings={shown} bind={writingMenu.bind} selectedId={activeWritingId} />
             ) : (
-              renderItems(shown)
+              <WritingCards writings={shown} bind={writingMenu.bind} selectedId={activeWritingId} />
             )}
           </Box>
         </Box>
@@ -612,6 +551,23 @@ export default function HomePage() {
     <PageLayout>
       {/* 見出しは置かず、表示の切り替えと新規作成のボタンを右に寄せる */}
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 2 }}>
+        {/* カードとリストはグループの表示だけの切り替え。出し入れしても右のボタンが動かないよう、左に置く */}
+        {mode === "group" && (
+          <ToggleButtonGroup
+            value={view}
+            exclusive
+            size="small"
+            onChange={(_, next: ListView | null) => next && setView(next)}
+            aria-label="表示の切り替え"
+          >
+            <ToggleButton value="card" aria-label="カードで表示">
+              <GridViewIcon fontSize="small" />
+            </ToggleButton>
+            <ToggleButton value="list" aria-label="リストで表示">
+              <ViewListIcon fontSize="small" />
+            </ToggleButton>
+          </ToggleButtonGroup>
+        )}
         <ToggleButtonGroup
           value={mode}
           exclusive
@@ -626,25 +582,11 @@ export default function HomePage() {
             <CalendarMonthIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
-        <ToggleButtonGroup
-          value={view}
-          exclusive
-          size="small"
-          onChange={(_, next: ListView | null) => next && setView(next)}
-          aria-label="表示の切り替え"
-        >
-          <ToggleButton value="card" aria-label="カードで表示">
-            <GridViewIcon fontSize="small" />
-          </ToggleButton>
-          <ToggleButton value="list" aria-label="リストで表示">
-            <ViewListIcon fontSize="small" />
-          </ToggleButton>
-        </ToggleButtonGroup>
         <Button
           variant="contained"
           component={Link}
           href={writeHref(mode, filter)}
-          onClick={clearCalendarPosition}
+          onClick={clearCalendarMonth}
           startIcon={<EditIcon />}
         >
           新規作成

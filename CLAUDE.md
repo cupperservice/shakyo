@@ -239,7 +239,7 @@ client/src/
 │   ├── EraserIcon.tsx          # 消しゴムのアイコン（MUI にないため）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
 │   ├── GroupTree.tsx           # 一覧の左のツリー（すべて・未分類・グループ。開くと中の文章、引きずった文章の置き場所）
-│   ├── WritingCalendar.tsx     # 一覧のカレンダー（作った日に朱印と件数）
+│   ├── WritingCalendar.tsx     # 一覧のカレンダー（作った日に朱印と件数。日にカーソルを当てるか押すと文章の一覧）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
 │   ├── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
 │   ├── Seal.tsx                # ロゴの朱印「写」

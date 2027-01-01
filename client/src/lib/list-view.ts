@@ -70,43 +70,33 @@ export function useListMode(): [ListMode, (mode: ListMode) => void] {
   return [mode, changeMode];
 }
 
-/** カレンダーで見ているところ。day は選んでいる日（dayKey）で、なければ月全体 */
-export interface CalendarPosition {
-  month: YearMonth;
-  day: string | null;
-}
+const CALENDAR_MONTH_KEY = "writingCalendarMonth";
 
-const CALENDAR_POSITION_KEY = "writingCalendarPosition";
-
-function loadCalendarPosition(): CalendarPosition | null {
+function loadCalendarMonth(): YearMonth | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(CALENDAR_POSITION_KEY) ?? "null");
-    const { year, month } = saved.month;
-    if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null;
-    return { month: { year, month }, day: typeof saved.day === "string" ? saved.day : null };
+    const { year, month } = JSON.parse(sessionStorage.getItem(CALENDAR_MONTH_KEY) ?? "null");
+    return Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12 ? { year, month } : null;
   } catch {
     return null;
   }
 }
 
 /**
- * カレンダーで見ているところ。文章を開いて戻ったときに同じ月と日へ戻れるよう、タブを閉じるまで残す。
+ * カレンダーで見ている月。文章を開いて戻ったときに同じ月へ戻れるよう、タブを閉じるまで残す。
  * 最初は今月。一覧を読み込んだあとに（ブラウザで）使い始めるので、はじめから読む
  */
-export function useCalendarPosition(): [CalendarPosition, (position: CalendarPosition) => void] {
-  const [position, setPosition] = useState<CalendarPosition>(
-    () => loadCalendarPosition() ?? { month: monthOf(new Date()), day: null }
-  );
+export function useCalendarMonth(): [YearMonth, (month: YearMonth) => void] {
+  const [month, setMonth] = useState<YearMonth>(() => loadCalendarMonth() ?? monthOf(new Date()));
 
-  function changePosition(next: CalendarPosition) {
-    setPosition(next);
-    sessionStorage.setItem(CALENDAR_POSITION_KEY, JSON.stringify(next));
+  function changeMonth(next: YearMonth) {
+    setMonth(next);
+    sessionStorage.setItem(CALENDAR_MONTH_KEY, JSON.stringify(next));
   }
 
-  return [position, changePosition];
+  return [month, changeMonth];
 }
 
 /** 新しく書き始めるときは、保存して戻ったら今月が出るようにする */
-export function clearCalendarPosition(): void {
-  sessionStorage.removeItem(CALENDAR_POSITION_KEY);
+export function clearCalendarMonth(): void {
+  sessionStorage.removeItem(CALENDAR_MONTH_KEY);
 }
