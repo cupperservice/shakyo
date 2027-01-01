@@ -549,9 +549,24 @@ export default function HomePage() {
   const [filter, setFilter] = useGroupFilter();
   return (
     <PageLayout>
-      {/* 見出しは置かず、表示の切り替えと新規作成のボタンを右に寄せる */}
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1, mb: 2 }}>
-        {/* カードとリストはグループの表示だけの切り替え。出し入れしても右のボタンが動かないよう、左に置く */}
+      {/* 見出しは置かず、左端に分け方の切り替え、右端に並べ方の切り替えと新規作成のボタンを置く */}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
+        <ToggleButtonGroup
+          value={mode}
+          exclusive
+          size="small"
+          onChange={(_, next: ListMode | null) => next && setMode(next)}
+          aria-label="分け方の切り替え"
+          sx={{ mr: "auto" }}
+        >
+          <ToggleButton value="group" aria-label="グループで表示" title="グループで表示">
+            <FolderOutlinedIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="calendar" aria-label="カレンダーで表示" title="カレンダーで表示">
+            <CalendarMonthIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
+        {/* カードとリストは、グループの表示だけの切り替え */}
         {mode === "group" && (
           <ToggleButtonGroup
             value={view}
@@ -568,20 +583,6 @@ export default function HomePage() {
             </ToggleButton>
           </ToggleButtonGroup>
         )}
-        <ToggleButtonGroup
-          value={mode}
-          exclusive
-          size="small"
-          onChange={(_, next: ListMode | null) => next && setMode(next)}
-          aria-label="分け方の切り替え"
-        >
-          <ToggleButton value="group" aria-label="グループで表示" title="グループで表示">
-            <FolderOutlinedIcon fontSize="small" />
-          </ToggleButton>
-          <ToggleButton value="calendar" aria-label="カレンダーで表示" title="カレンダーで表示">
-            <CalendarMonthIcon fontSize="small" />
-          </ToggleButton>
-        </ToggleButtonGroup>
         <Button
           variant="contained"
           component={Link}

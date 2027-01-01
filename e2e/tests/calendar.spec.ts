@@ -40,6 +40,12 @@ test.describe("カレンダー", () => {
     await expect(layout).toBeVisible();
     const before = await page.getByRole("button", { name: "カレンダーで表示" }).boundingBox();
 
+    // 分け方の切り替えは左端、カードとリストの切り替えは右の「新規作成」の隣
+    const button = (await page.getByRole("link", { name: "新規作成" }).boundingBox())!;
+    const box = (await layout.boundingBox())!;
+    expect(before!.x).toBeLessThan(150);
+    expect(button.x - (box.x + box.width)).toBeLessThan(20);
+
     await showCalendar(page);
     await expect(page.getByRole("table")).toBeVisible();
     await expect(tree).toHaveCount(0);
