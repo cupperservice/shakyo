@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { monthOf, type YearMonth } from "./calendar";
 
 /** 一覧の表示の形。card はカードを並べる、list は1行ずつ並べる */
 export type ListView = "card" | "list";
@@ -46,4 +47,56 @@ export function useGroupFilter(): [string, (filter: string) => void] {
   }
 
   return [filter, changeFilter];
+}
+
+/** 一覧の分け方。group は左のツリーでグループごとに、calendar は作った日ごとに見る */
+export type ListMode = "group" | "calendar";
+
+const LIST_MODE_KEY = "writingListMode";
+
+/** 一覧の分け方を、次に開いたときも同じになるよう localStorage に残す */
+export function useListMode(): [ListMode, (mode: ListMode) => void] {
+  const [mode, setMode] = useState<ListMode>("group");
+
+  useEffect(() => {
+    if (localStorage.getItem(LIST_MODE_KEY) === "calendar") setMode("calendar");
+  }, []);
+
+  function changeMode(next: ListMode) {
+    setMode(next);
+    localStorage.setItem(LIST_MODE_KEY, next);
+  }
+
+  return [mode, changeMode];
+}
+
+const CALENDAR_MONTH_KEY = "writingCalendarMonth";
+
+function loadCalendarMonth(): YearMonth | null {
+  try {
+    const { year, month } = JSON.parse(sessionStorage.getItem(CALENDAR_MONTH_KEY) ?? "null");
+    return Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12 ? { year, month } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * カレンダーで見ている月。文章を開いて戻ったときに同じ月へ戻れるよう、タブを閉じるまで残す。
+ * 最初は今月。一覧を読み込んだあとに（ブラウザで）使い始めるので、はじめから読む
+ */
+export function useCalendarMonth(): [YearMonth, (month: YearMonth) => void] {
+  const [month, setMonth] = useState<YearMonth>(() => loadCalendarMonth() ?? monthOf(new Date()));
+
+  function changeMonth(next: YearMonth) {
+    setMonth(next);
+    sessionStorage.setItem(CALENDAR_MONTH_KEY, JSON.stringify(next));
+  }
+
+  return [month, changeMonth];
+}
+
+/** 新しく書き始めるときは、保存して戻ったら今月が出るようにする */
+export function clearCalendarMonth(): void {
+  sessionStorage.removeItem(CALENDAR_MONTH_KEY);
 }

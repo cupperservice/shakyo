@@ -53,6 +53,23 @@ test.describe("指の操作（iPad）", () => {
     await expect(page.getByRole("menuitem", { name: "編集" })).toHaveCount(0);
   });
 
+  test("カレンダーの日をタップすると文章の一覧が出て、タップで編集へ移る", async ({ authedPage: page, api }) => {
+    const writing = await api.createWriting("カレンダーの文章");
+    await page.goto("/writings");
+    await page.getByRole("button", { name: "カレンダーで表示" }).tap();
+    const today = page.getByRole("table").getByRole("button", { name: /1件$/ });
+
+    await today.tap();
+    const link = page.getByRole("dialog").getByRole("link", { name: "カレンダーの文章" });
+    await expect(link).toBeVisible();
+    await today.tap();
+    await expect(link).toHaveCount(0);
+
+    await today.tap();
+    await link.tap();
+    await expect(page).toHaveURL(`/writings/${writing.id}`);
+  });
+
   test("短くタップすると詳細へ移る", async ({ authedPage: page, api }) => {
     const writing = await api.createWriting("タップする文章");
     await page.goto("/writings");

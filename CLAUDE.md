@@ -239,6 +239,7 @@ client/src/
 │   ├── EraserIcon.tsx          # 消しゴムのアイコン（MUI にないため）
 │   ├── PageCanvas.tsx          # 1ページの canvas（画面の近くにあるときだけ作る。iPad の canvas メモリの上限のため）
 │   ├── GroupTree.tsx           # 一覧の左のツリー（すべて・未分類・グループ。開くと中の文章、引きずった文章の置き場所）
+│   ├── WritingCalendar.tsx     # 一覧のカレンダー（作った日に朱印と件数。日にカーソルを当てるか押すと文章の一覧）
 │   ├── Header.tsx              # ナビゲーション、ダークモード切替、ログアウト
 │   ├── PageLayout.tsx          # ログインが要る画面の枠（ログインしていなければ /login へ）
 │   ├── Seal.tsx                # ロゴの朱印「写」
@@ -251,7 +252,8 @@ client/src/
     ├── finger-setting.ts       # 「指で書く」の切り替えを localStorage に残す（ペンで書いたら自動で切る）
     ├── pen-settings.ts         # 選んだペンの色と太さを localStorage に残す
     ├── item-menu.ts            # 一覧の1件に、長押し（iPad）・右クリックでメニューを開く操作と、引きずって移す操作を付ける
-    ├── list-view.ts            # 一覧の表示の形（カード・リスト）とツリーで選んだものを localStorage に残す
+    ├── list-view.ts            # 一覧の分け方（グループ・カレンダー）、表示の形（カード・リスト）、ツリーで選んだものを localStorage に残す
+    ├── calendar.ts             # カレンダーの日・月の計算（端末の時間帯で見る）
     ├── stroke-history.ts       # 筆跡と、元に戻すための履歴（WritingEditor と TextWriter で使う）
     ├── texts.ts                # お手本の英文・訳、今日のお手本
     ├── text-works.ts           # お手本を写したものを localStorage に残す
