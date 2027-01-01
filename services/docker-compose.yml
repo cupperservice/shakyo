@@ -17,7 +17,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./init-scripts:/etc/localstack/init/ready.d
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      # イメージに curl が入っていないので、python3 で確かめる（200 以外と、つながらないときは失敗になる）
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/_localstack/health', timeout=4)"]
       interval: 10s
       timeout: 5s
       retries: 5
